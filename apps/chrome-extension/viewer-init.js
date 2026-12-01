@@ -1,4 +1,9 @@
 (function () {
+  // Cuando se carga como respaldo embebido (?embed=1), espera el mensaje bwjm:render
+  if (new URLSearchParams(window.location.search).get("embed") === "1") {
+    return;
+  }
+
   const DEMO_BWJM = [
     "# Documento Científico Interactivo BWJM",
     "",

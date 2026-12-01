@@ -548,4 +548,18 @@ describe("Reutilización entre Insertar (Matriz y Parámetro), Datos, Gráficos 
     const gaussFields = teoremasVectoriales3DModule.getFields(gaussCfg);
     expect(gaussFields.some((f) => "key" in f && f.key === "showBoundary")).toBe(false);
   });
+
+  it("validates Chrome extension v0.4.0 manifest and future-proof embed bridge files", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const extDir = path.resolve(process.cwd(), "apps/chrome-extension");
+    const manifest = JSON.parse(fs.readFileSync(path.join(extDir, "manifest.json"), "utf8"));
+    expect(manifest.manifest_version).toBe(3);
+    expect(manifest.content_security_policy.extension_pages).toContain("https://blackwolfjm.github.io");
+    expect(manifest.content_scripts[0].matches).toContain("https://github.com/*");
+    expect(manifest.content_scripts[0].js).toEqual(["content.js"]);
+    expect(fs.existsSync(path.join(extDir, "embed.html"))).toBe(true);
+    expect(fs.existsSync(path.join(extDir, "embed.js"))).toBe(true);
+    expect(fs.existsSync(path.join(extDir, "icons/icon-128.png"))).toBe(true);
+  });
 });

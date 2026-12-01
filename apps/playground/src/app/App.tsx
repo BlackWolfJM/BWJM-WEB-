@@ -155,6 +155,42 @@ export function App() {
     return () => clearTimeout(timeout);
   }, [markdown, filename, activeId, documents]);
 
+  // Apertura directa desde GitHub (?raw=https://raw.githubusercontent.com/...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawParam = params.get("raw");
+    if (!rawParam) return;
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(rawParam);
+    } catch {
+      return;
+    }
+    const allowedHosts = new Set([
+      "raw.githubusercontent.com",
+      "gist.githubusercontent.com",
+    ]);
+    if (parsedUrl.protocol !== "https:" || !allowedHosts.has(parsedUrl.hostname)) {
+      return;
+    }
+    const controller = new AbortController();
+    const rawName = decodeURIComponent(
+      parsedUrl.pathname.split("/").pop() || "documento.bwjm",
+    );
+    fetch(parsedUrl.toString(), { signal: controller.signal })
+      .then((res) => (res.ok ? res.text() : Promise.reject(new Error("HTTP " + res.status))))
+      .then((text) => {
+        if (text.trim().length > 0) {
+          openDocument(rawName, text);
+          setViewMode("reader");
+        }
+      })
+      .catch(() => {
+        // Ignorar errores de red o cancelación
+      });
+    return () => controller.abort();
+  }, []);
+
   // Recuperación de borrador solo cuando se abre un documento con contenido base previo
   useEffect(() => {
     if (!markdown) return;

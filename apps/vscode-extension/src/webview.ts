@@ -30,11 +30,13 @@ if (typeof acquireVsCodeApi === "function") {
 }
 
 let sheetController: BwjmSheetController | null = null;
+let sheetControllerHost: HTMLElement | null = null;
 let sheetMount: HTMLDivElement | null = null;
 let titleEl: HTMLElement | null = null;
 let currentSource = "";
 let currentUri = "documento.bwjm";
 let currentTheme: "dark" | "light" = "dark";
+const IS_EMBED_IFRAME = new URLSearchParams(window.location.search).get("embed") === "1";
 
 function extractFilename(uri: string): string {
   const clean = decodeURIComponent(uri.split("?")[0] ?? uri);
@@ -58,6 +60,27 @@ function downloadCurrentBwjm(): void {
 
 function ensureViewerShell(rootEl: HTMLElement): HTMLDivElement {
   if (sheetMount && rootEl.contains(sheetMount)) {
+    return sheetMount;
+  }
+
+  if (IS_EMBED_IFRAME) {
+    rootEl.replaceChildren();
+    document.body.style.margin = "0";
+    document.body.style.padding = "0";
+    document.body.style.overflowX = "hidden";
+    document.body.style.background = currentTheme === "dark" ? "#0d1117" : "#ffffff";
+
+    const stage = document.createElement("div");
+    stage.style.width = "100%";
+    stage.style.boxSizing = "border-box";
+    stage.style.padding = "18px 22px 28px";
+
+    sheetMount = document.createElement("div");
+    sheetMount.className = "bwjm-scroll-container";
+    sheetMount.style.maxWidth = "980px";
+    sheetMount.style.margin = "0 auto";
+    stage.appendChild(sheetMount);
+    rootEl.appendChild(stage);
     return sheetMount;
   }
 
@@ -234,9 +257,20 @@ function renderDocument(message: PreviewUpdate): void {
     titleEl.textContent = extractFilename(currentUri);
   }
 
-  if (!sheetController) {
+  if (!sheetController || sheetControllerHost !== mount) {
+    sheetController?.destroy();
     sheetController = new BwjmSheetController(mount);
+    sheetControllerHost = mount;
   }
+
+  const notifyEmbedResize = () => {
+    if (!IS_EMBED_IFRAME) return;
+    const height = Math.max(
+      320,
+      Math.ceil(document.documentElement.scrollHeight) + 8,
+    );
+    window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
+  };
 
   const applyInteractiveUpdate = (updater: (previous: string) => string) => {
     const next = updater(currentSource);
@@ -247,6 +281,7 @@ function renderDocument(message: PreviewUpdate): void {
       activeId: currentUri,
       setMarkdown: applyInteractiveUpdate,
     });
+    notifyEmbedResize();
     if (vsCodeApi) {
       vsCodeApi.postMessage({
         type: "editDocument",
@@ -260,6 +295,11 @@ function renderDocument(message: PreviewUpdate): void {
     activeId: currentUri,
     setMarkdown: applyInteractiveUpdate,
   });
+  notifyEmbedResize();
+  if (IS_EMBED_IFRAME) {
+    setTimeout(notifyEmbedResize, 350);
+    setTimeout(notifyEmbedResize, 1000);
+  }
 }
 
 function isPreviewUpdate(value: unknown): value is PreviewUpdate {
@@ -272,13 +312,44 @@ function isPreviewUpdate(value: unknown): value is PreviewUpdate {
   );
 }
 
+function isEmbedRenderMessage(
+  value: unknown,
+): value is { type: "bwjm:render"; source: string; filename?: string; theme?: "light" | "dark" } {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return candidate.type === "bwjm:render" && typeof candidate.source === "string";
+}
+
 window.renderBwjmDocument = (source: string, documentUri = "documento.bwjm") => {
   renderDocument({ type: "update", source, documentUri });
 };
 
 window.addEventListener("message", (event: MessageEvent<unknown>) => {
-  if (isPreviewUpdate(event.data)) renderDocument(event.data);
+  if (isPreviewUpdate(event.data)) {
+    renderDocument(event.data);
+  } else if (isEmbedRenderMessage(event.data)) {
+    if (event.data.theme === "dark" || event.data.theme === "light") {
+      currentTheme = event.data.theme;
+      document.documentElement.dataset.theme = currentTheme;
+    }
+    renderDocument({
+      type: "update",
+      source: event.data.source,
+      documentUri: event.data.filename || "documento.bwjm",
+    });
+  }
 });
+
+if (IS_EMBED_IFRAME) {
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => {
+      const height = Math.max(320, Math.ceil(document.documentElement.scrollHeight) + 8);
+      window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
+    });
+    if (document.body) ro.observe(document.body);
+  }
+  window.parent?.postMessage({ type: "bwjm:ready", engine: "bwjm-local" }, "*");
+}
 
 if (vsCodeApi) {
   vsCodeApi.postMessage({ type: "ready" });

@@ -1,8 +1,13 @@
 {
   "manifest_version": 3,
   "name": "BWJM Interactive Document Viewer",
-  "version": "0.3.0",
-  "description": "Visor nativo para archivos científicos .bwjm y .jm en Google Chrome y GitHub.com con gráficas 2D/3D interactivas, fórmulas KaTeX y cuadros de datos.",
+  "version": "0.4.0",
+  "description": "Muestra archivos .bwjm y .jm en GitHub.com en modo lectura interactiva (texto, KaTeX y gráficas 2D/3D) con actualización automática y respaldo local offline.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": [
     "activeTab"
   ],
@@ -10,18 +15,26 @@
     "service_worker": "background.js"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    "extension_pages": "script-src 'self'; object-src 'self'; frame-src https://blackwolfjm.github.io 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://github.com/*",
+        "https://gist.github.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_end"
+    },
     {
       "matches": [
         "file://*/*.bwjm",
         "file://*/*.jm",
         "file://*/*.BWJM",
         "file://*/*.JM",
-        "https://github.com/*",
-        "https://raw.githubusercontent.com/*",
-        "https://gist.github.com/*"
+        "https://raw.githubusercontent.com/*"
       ],
       "js": [
         "dist/viewer.bundle.js",
@@ -36,15 +49,28 @@
   "web_accessible_resources": [
     {
       "resources": [
+        "embed.html",
+        "embed.js",
+        "viewer.html",
+        "viewer-init.js",
+        "dist/*",
         "media/*",
-        "viewer.html"
+        "icons/*"
       ],
       "matches": [
-        "<all_urls>"
+        "https://github.com/*",
+        "https://gist.github.com/*",
+        "https://raw.githubusercontent.com/*",
+        "file://*/*"
       ]
     }
   ],
   "action": {
-    "default_title": "Abrir Visor BWJM (.bwjm / .jm)"
+    "default_title": "Abrir Visor BWJM (.bwjm / .jm)",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   }
 }

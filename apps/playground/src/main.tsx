@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.js";
+import { mountEmbedReader } from "./components/reader/EmbedReader.js";
 import "./markdownReader.css";
 import "./theme.css";
 import "./styles/variables.css";
@@ -14,5 +15,10 @@ export { App as BWJMStudio } from "./app/App.js";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {
-  createRoot(rootEl).render(<App />);
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("embed") === "1") {
+    mountEmbedReader(rootEl);
+  } else {
+    createRoot(rootEl).render(<App />);
+  }
 }
