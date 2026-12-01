@@ -747,6 +747,19 @@ body {
   min-height: 100%;
 }
 
+html.bwjm-embed-mode,
+html.bwjm-embed-mode body,
+html.bwjm-embed-mode #root {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+html.bwjm-embed-mode .bwjm-sheet {
+  min-height: 0 !important;
+  padding: 2rem 2.25rem;
+}
+
 .bwjm-sheet-header {
   display: flex;
   justify-content: space-between;

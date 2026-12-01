@@ -60,10 +60,15 @@
     // Mensajes desde el content script en GitHub.com (parent)
     if (event.source === window.parent) {
       if (data.type === "bwjm:init" && typeof data.source === "string") {
+        const theme = data.theme === "dark" ? "dark" : "light";
+        const bg = theme === "dark" ? "#0d1117" : "#f6f8fa";
+        document.documentElement.style.background = bg;
+        document.body.style.background = bg;
+        if (frame) frame.style.background = bg;
         pendingDoc = {
           source: data.source,
           filename: data.filename || "documento.bwjm",
-          theme: data.theme === "dark" ? "dark" : "light",
+          theme,
         };
         const desiredMode = data.mode === "local" ? "local" : "auto";
         if (!frame.src || (desiredMode === "local" && activeEngine !== "local") || (desiredMode === "auto" && activeEngine !== "remote")) {

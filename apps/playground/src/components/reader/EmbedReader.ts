@@ -20,18 +20,23 @@ function isEmbedRenderMessage(value: unknown): value is EmbedRenderMessage {
  */
 export function mountEmbedReader(rootEl: HTMLElement): void {
   document.documentElement.classList.add("bwjm-embed-mode");
+  document.documentElement.style.height = "auto";
+  document.documentElement.style.minHeight = "0";
   document.body.style.margin = "0";
   document.body.style.padding = "0";
-  document.body.style.overflowX = "hidden";
-  document.body.style.background = "transparent";
+  document.body.style.height = "auto";
+  document.body.style.minHeight = "0";
+  document.body.style.overflow = "hidden";
+  rootEl.style.height = "auto";
+  rootEl.style.minHeight = "0";
 
   const wrapper = document.createElement("div");
   wrapper.className = "bwjm-embed-reader-root";
   wrapper.style.width = "100%";
+  wrapper.style.height = "auto";
   wrapper.style.boxSizing = "border-box";
-  wrapper.style.padding = "18px 22px 28px";
+  wrapper.style.padding = "18px 22px 24px";
   wrapper.style.background = "var(--bg-app, #ffffff)";
-  wrapper.style.minHeight = "260px";
 
   const statusBanner = document.createElement("div");
   statusBanner.className = "bwjm-embed-waiting";
@@ -47,6 +52,8 @@ export function mountEmbedReader(rootEl: HTMLElement): void {
   sheetHost.style.maxWidth = "980px";
   sheetHost.style.margin = "0 auto";
   sheetHost.style.padding = "0";
+  sheetHost.style.height = "auto";
+  sheetHost.style.overflow = "visible";
 
   wrapper.append(statusBanner, sheetHost);
   rootEl.replaceChildren(wrapper);
@@ -62,13 +69,10 @@ export function mountEmbedReader(rootEl: HTMLElement): void {
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(() => {
       rafId = 0;
-      const height = Math.max(
-        320,
-        Math.ceil(
-          Math.max(wrapper.scrollHeight, document.documentElement.scrollHeight),
-        ) + 8,
-      );
-      if (Math.abs(height - lastReportedHeight) >= 4) {
+      // Measure ONLY content wrapper height (never documentElement.scrollHeight, which causes iframe growth loops)
+      const measured = Math.ceil(wrapper.getBoundingClientRect().height);
+      const height = Math.max(240, measured);
+      if (Math.abs(height - lastReportedHeight) >= 2) {
         lastReportedHeight = height;
         window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
       }
@@ -101,7 +105,10 @@ export function mountEmbedReader(rootEl: HTMLElement): void {
     currentFilename = msg.filename || "documento.bwjm";
     if (msg.theme === "dark" || msg.theme === "light") {
       document.documentElement.dataset.theme = msg.theme;
-      wrapper.style.background = msg.theme === "dark" ? "#0d1117" : "#f6f8fa";
+      const bg = msg.theme === "dark" ? "#0d1117" : "#f6f8fa";
+      document.documentElement.style.background = bg;
+      document.body.style.background = bg;
+      wrapper.style.background = bg;
     }
     controller.render({
       markdown: currentSource,

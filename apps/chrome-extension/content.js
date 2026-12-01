@@ -188,7 +188,7 @@
       updateEngineBadge(data.engine);
     } else if (data.type === "bwjm:resize" && typeof data.height === "number") {
       if (activeEmbedFrame) {
-        activeEmbedFrame.style.height = Math.max(420, Math.ceil(data.height)) + "px";
+        activeEmbedFrame.style.height = Math.max(240, Math.ceil(data.height)) + "px";
       }
     }
   });
@@ -347,8 +347,8 @@
     iframe.src = BRIDGE_URL;
     iframe.title = "Hoja científica interactiva BWJM: " + fileName;
     iframe.style.cssText =
-      "display:block;width:100%;height:680px;min-height:420px;border:0;background:" +
-      (isDark ? "#0d1117" : "#ffffff") +
+      "display:block;width:100%;height:520px;min-height:240px;border:0;background:" +
+      (isDark ? "#0d1117" : "#f6f8fa") +
       ";";
     activeEmbedFrame = iframe;
 

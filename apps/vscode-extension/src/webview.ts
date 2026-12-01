@@ -64,21 +64,35 @@ function ensureViewerShell(rootEl: HTMLElement): HTMLDivElement {
   }
 
   if (IS_EMBED_IFRAME) {
+    document.documentElement.classList.add("bwjm-embed-mode");
     rootEl.replaceChildren();
+    const bg = currentTheme === "dark" ? "#0d1117" : "#f6f8fa";
+    document.documentElement.style.height = "auto";
+    document.documentElement.style.minHeight = "0";
+    document.documentElement.style.background = bg;
     document.body.style.margin = "0";
     document.body.style.padding = "0";
-    document.body.style.overflowX = "hidden";
-    document.body.style.background = currentTheme === "dark" ? "#0d1117" : "#ffffff";
+    document.body.style.height = "auto";
+    document.body.style.minHeight = "0";
+    document.body.style.overflow = "hidden";
+    document.body.style.background = bg;
+    rootEl.style.height = "auto";
+    rootEl.style.minHeight = "0";
 
     const stage = document.createElement("div");
+    stage.id = "bwjm-embed-stage";
     stage.style.width = "100%";
+    stage.style.height = "auto";
     stage.style.boxSizing = "border-box";
-    stage.style.padding = "18px 22px 28px";
+    stage.style.padding = "18px 22px 24px";
+    stage.style.background = bg;
 
     sheetMount = document.createElement("div");
     sheetMount.className = "bwjm-scroll-container";
     sheetMount.style.maxWidth = "980px";
     sheetMount.style.margin = "0 auto";
+    sheetMount.style.height = "auto";
+    sheetMount.style.overflow = "visible";
     stage.appendChild(sheetMount);
     rootEl.appendChild(stage);
     return sheetMount;
@@ -263,13 +277,16 @@ function renderDocument(message: PreviewUpdate): void {
     sheetControllerHost = mount;
   }
 
+  let lastEmbedHeight = 0;
   const notifyEmbedResize = () => {
     if (!IS_EMBED_IFRAME) return;
-    const height = Math.max(
-      320,
-      Math.ceil(document.documentElement.scrollHeight) + 8,
-    );
-    window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
+    const stageEl = document.getElementById("bwjm-embed-stage");
+    if (!stageEl) return;
+    const height = Math.max(240, Math.ceil(stageEl.getBoundingClientRect().height));
+    if (Math.abs(height - lastEmbedHeight) >= 2) {
+      lastEmbedHeight = height;
+      window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
+    }
   };
 
   const applyInteractiveUpdate = (updater: (previous: string) => string) => {
@@ -331,6 +348,11 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
     if (event.data.theme === "dark" || event.data.theme === "light") {
       currentTheme = event.data.theme;
       document.documentElement.dataset.theme = currentTheme;
+      const bg = currentTheme === "dark" ? "#0d1117" : "#f6f8fa";
+      document.documentElement.style.background = bg;
+      document.body.style.background = bg;
+      const stageEl = document.getElementById("bwjm-embed-stage");
+      if (stageEl) stageEl.style.background = bg;
     }
     renderDocument({
       type: "update",
@@ -341,12 +363,19 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
 });
 
 if (IS_EMBED_IFRAME) {
+  let lastRoHeight = 0;
   if (typeof ResizeObserver === "function") {
     const ro = new ResizeObserver(() => {
-      const height = Math.max(320, Math.ceil(document.documentElement.scrollHeight) + 8);
-      window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
+      const stageEl = document.getElementById("bwjm-embed-stage");
+      if (!stageEl) return;
+      const height = Math.max(240, Math.ceil(stageEl.getBoundingClientRect().height));
+      if (Math.abs(height - lastRoHeight) >= 2) {
+        lastRoHeight = height;
+        window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
+      }
     });
-    if (document.body) ro.observe(document.body);
+    const rootEl = document.getElementById("mathmd-root");
+    if (rootEl) ro.observe(rootEl);
   }
   window.parent?.postMessage({ type: "bwjm:ready", engine: "bwjm-local" }, "*");
 }
