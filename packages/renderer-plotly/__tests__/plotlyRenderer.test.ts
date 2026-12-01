@@ -637,4 +637,97 @@ describe('PlotlyRenderer', () => {
       expect.anything(),
     );
   });
+
+  it('renders all Group A 3D geometry & calculus blocks cleanly and hides duplicate plot titles when hidePlotTitle is true', () => {
+    const blocks = [
+      ['```pointplanedistance', 'point: [3, 4, 5]', 'plane: { point: [0, 0, 0], normal: [1, 2, 2] }', '```'].join('\n'),
+      ['```pointlinedistance', 'point: [2, 3, 4]', 'line: { point: [0, 0, 0], direction: [1, 1, 1] }', '```'].join('\n'),
+      ['```linesdistance', 'line1: { point: [0, 0, 0], direction: [1, 0, 0] }', 'line2: { point: [0, 2, 3], direction: [0, 1, 0] }', '```'].join('\n'),
+      ['```gradient', 'function: "4 - x^2 - y^2"', 'point: [1, 1]', 'direction: [1, 2]', '```'].join('\n'),
+      ['```tangentplane', 'function: "4 - 0.5*x^2 - 0.5*y^2"', 'point: [1, 1]', '```'].join('\n'),
+      ['```point3d', 'x: 3', 'y: 4', 'z: 5', '```'].join('\n'),
+      ['```quadric3d', 'preset: ellipsoid', 'a: 2', 'b: 1.5', 'c: 1.2', '```'].join('\n'),
+      ['```coord3d', 'system: spherical', 'point: [2, 2, 3]', '```'].join('\n'),
+      ['```limit2d', 'function: "(x * y) / (x^2 + y^2)"', 'point: [0, 0]', '```'].join('\n'),
+      ['```hessian3d', 'function: "x^2 - y^2"', 'point: [0, 0]', '```'].join('\n'),
+      ['```lagrange', 'objective: "x + 2*y"', 'constraint: "x^2 + y^2"', 'constraintValue: 4', '```'].join('\n'),
+    ];
+
+    for (const src of blocks) {
+      const doc = parseMathMD(src);
+      expect(doc.diagnostics).toEqual([]);
+      const node = doc.children[0]!;
+      expect(() => renderer.render({ ...node, hidePlotTitle: true } as never)).not.toThrow();
+    }
+
+    const lastCall = vi.mocked(plotly.react).mock.calls.at(-1)!;
+    const layout = lastCall[2] as {
+      title?: { text?: string };
+      margin?: { t?: number; b?: number };
+      legend?: { orientation?: string; y?: number };
+    };
+    expect(layout.title?.text).toBe('');
+    expect(layout.margin?.t).toBe(8);
+    expect(layout.margin?.b).toBeGreaterThanOrEqual(48);
+    expect(layout.legend?.orientation).toBe('h');
+    expect(layout.legend?.y).toBeLessThanOrEqual(0);
+  });
+
+  it('uses compact non-overlapping labels and multi-branch NaN breaks for Group B blocks', () => {
+    const limitDoc = parseMathMD('```limit2d\nfunction: "(x*y)/(x^2+y^2)"\npoint: [0, 0]\n```');
+    renderer.render({ ...limitDoc.children[0]!, hidePlotTitle: true } as never);
+    const limitTraces = (vi.mocked(plotly.newPlot).mock.calls.at(-1)?.[1] ?? []) as Array<{ name?: string }>;
+    expect(limitTraces.some((t) => (t.name ?? '').startsWith('m='))).toBe(true);
+    expect(limitTraces.some((t) => (t.name ?? '').startsWith('k='))).toBe(true);
+
+    const lagrangeDoc = parseMathMD(
+      '```lagrange\nobjective: "x^2 + y^2"\nconstraint: "x * y"\nconstraintValue: 1\n```',
+    );
+    renderer.render({ ...lagrangeDoc.children[0]!, hidePlotTitle: true } as never);
+    const lagTraces = (vi.mocked(plotly.react).mock.calls.at(-1)?.[1] ?? []) as Array<{
+      type?: string;
+      name?: string;
+      x?: number[];
+    }>;
+    const constraintTrace = lagTraces.find((t) => (t.name ?? '').startsWith('Restricción'));
+    expect(constraintTrace?.x?.some((v) => Number.isNaN(v))).toBe(true);
+    expect(lagTraces.some((t) => t.type === 'cone')).toBe(true);
+  });
+
+  it('renders all 5 Group B Part 2 vector calculus blocks with clean non-overlapping margins', () => {
+    const blocks3D = [
+      '```doubleintegral3d\nfunction: "4 - 0.5*x^2 - 0.5*y^2"\nregionType: rect\nxDomain: [0, 2]\nyDomain: [0, 2]\nnx: 4\nny: 4\n```',
+      '```parametricsurface\nxExpr: "(2 + 0.7 * cos(v)) * cos(u)"\nyExpr: "(2 + 0.7 * cos(v)) * sin(u)"\nzExpr: "0.7 * sin(v)"\nuDomain: [0, 6.2832]\nvDomain: [0, 6.2832]\n```',
+      '```vectortheorem3d\ntheorem: stokes\nshape: hemisphere\nradius: 2\nfield: ["-y", "x", "z"]\n```',
+      '```vectortheorem3d\ntheorem: gauss\nshape: sphere\nradius: 2\nfield: ["x", "y", "z"]\n```',
+    ];
+    for (const src of blocks3D) {
+      const doc = parseMathMD(src);
+      expect(doc.diagnostics).toEqual([]);
+      expect(() => renderer.render({ ...doc.children[0]!, hidePlotTitle: true } as never)).not.toThrow();
+    }
+    const last3DLayout = vi.mocked(plotly.react).mock.calls.at(-1)?.[2] as {
+      margin?: { t?: number; b?: number };
+    };
+    expect(last3DLayout.margin?.t).toBe(8);
+    expect(last3DLayout.margin?.b).toBeGreaterThanOrEqual(48);
+
+    const blocks2D = [
+      '```jacobian2d\nxExpr: "u * cos(v)"\nyExpr: "u * sin(v)"\nuDomain: [0.5, 2]\nvDomain: [0, 1.5708]\n```',
+      '```lineintegral\nfieldP: "-y"\nfieldQ: "x"\nxExpr: "2 * cos(t)"\nyExpr: "2 * sin(t)"\ntDomain: [0, 6.2832]\nclosed: true\n```',
+    ];
+    for (const src of blocks2D) {
+      const doc = parseMathMD(src);
+      expect(doc.diagnostics).toEqual([]);
+      expect(() => renderer.render({ ...doc.children[0]!, hidePlotTitle: true } as never)).not.toThrow();
+      const layout2D = vi.mocked(plotly.react).mock.calls.at(-1)?.[2] as {
+        margin?: { l?: number; t?: number; b?: number };
+        legend?: { y?: number };
+      };
+      expect(layout2D.margin?.l).toBeGreaterThanOrEqual(48);
+      expect(layout2D.margin?.t).toBe(8);
+      expect(layout2D.margin?.b).toBeGreaterThanOrEqual(90);
+      expect(layout2D.legend?.y).toBeLessThanOrEqual(-0.18);
+    }
+  });
 });

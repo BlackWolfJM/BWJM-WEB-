@@ -10,6 +10,7 @@ import {
   summarizeColumn,
   fitLinearRegression,
   sampleParametric2D,
+  samplePolar2D,
   sampleFlow2D,
   computeCalculusViz,
   computeCrossProductScene,
@@ -20,9 +21,20 @@ import {
   interpolateCollapseVector,
   isFiniteVector,
   extractFreeParameters,
-  computeVectorStudy
+  computeVectorStudy,
+  computeConicScene,
+  describeMathMDNodeHeader,
+  buildStructuredNodeReport,
+  buildTrajectoryReadoutData,
 } from "@mathmd/math";
-import type { Vector3D, ParallelepipedVolumeInfo, CollapseStudy } from "@mathmd/math";
+import type {
+  Vector3D,
+  ParallelepipedVolumeInfo,
+  CollapseStudy,
+  MathMDNodeHeaderInfo,
+  StructuredNodeReport,
+  TrajectoryReadoutData,
+} from "@mathmd/math";
 
 export class MathMDCore {
   private document: MathMDDocument;
@@ -88,6 +100,31 @@ export class MathMDCore {
         this.variables.set(node.name, node.default ?? node.domain[0]);
       }
     });
+    // Si una gráfica temporal está animada pero el documento no declaró un bloque ```timeline``` explícito,
+    // registramos automáticamente la variable temporal "t" para que el reproductor pueda animar la partícula.
+    if (!this.variables.has("t")) {
+      for (const node of this.document.children) {
+        const needsImplicitTime =
+          (node.type === "parametric2d" && node.animated !== false) ||
+          (node.type === "polar2d" && node.animated === true) ||
+          (node.type === "curve3d" && node.animated === true) ||
+          (node.type === "surface3d" && node.animated === true && /\bt\b/.test(node.equation)) ||
+          (node.type === "flow2d" && node.showParticles !== false) ||
+          node.type === "trajectory" ||
+          node.type === "particle" ||
+          node.type === "frame";
+        if (needsImplicitTime) {
+          const initialT =
+            "tDomain" in node && Array.isArray(node.tDomain)
+              ? node.tDomain[0]
+              : "thetaDomain" in node && Array.isArray(node.thetaDomain)
+                ? node.thetaDomain[0]
+                : 0;
+          this.variables.set("t", initialT);
+          break;
+        }
+      }
+    }
     // Legacy graphs can contain free symbols without slider blocks.
     // Display them with explicitly documented provisional value 1 rather than crashing
     // the entire scientific editor; activating graph controls persists the real defaults.
@@ -99,6 +136,7 @@ export class MathMDCore {
         case "plot2d": case "surface3d": expressions=[node.equation]; break;
         case "curve3d": expressions=[node.x,node.y,node.z]; break;
         case "parametric2d": expressions=[node.x,node.y]; break;
+        case "polar2d": expressions=[node.r.replace(/θ/g, "theta")]; break;
         case "vectorfield2d": case "flow2d": expressions=[...node.field]; break;
         case "calculusviz": expressions=[
           node.f,node.g,node.integrand,node.paramX,node.paramY,
@@ -269,6 +307,14 @@ export class MathMDCore {
         break;
       }
 
+      case "polar2d": {
+        deps.push(...extractVarsFromStr(node.r.replace(/θ/g, "theta")));
+        const temporal = this.document.children.find(item => item.id === node.timelineRef && item.type === "timeline");
+        const name = temporal?.type === "timeline" ? temporal.name : (node.timelineRef ?? "t");
+        if (this.variables.has(name)) deps.push(name);
+        break;
+      }
+
       case "functiontable":
         node.expressions.forEach(expression => deps.push(...extractVarsFromStr(expression)));
         break;
@@ -423,6 +469,26 @@ export class MathMDCore {
           currentT, scope };
       }
 
+      case "polar2d": {
+        let timeName = node.timelineRef ?? "t";
+        const temporal = this.document.children.find(item => item.id === node.timelineRef && item.type === "timeline");
+        if (temporal?.type === "timeline") timeName = temporal.name;
+        const currentTheta = Math.min(
+          node.thetaDomain[1],
+          Math.max(node.thetaDomain[0], this.variables.get(timeName) ?? node.thetaDomain[0]),
+        );
+        return {
+          ...node,
+          ...samplePolar2D(
+            { r: node.r, thetaDomain: node.thetaDomain, samples: node.samples ?? 240 },
+            currentTheta,
+            scope,
+          ),
+          currentTheta,
+          scope,
+        };
+      }
+
       case "datatable":
         return node;
 
@@ -532,9 +598,15 @@ export class MathMDCore {
 
       case "crossproduct": {
         const crossNode = node as CrossProductNode;
-        const crossStudy = crossNode.showSteps !== undefined
-          ? computeCrossProductStudy(crossNode.u, crossNode.v, crossNode.reverseOrder, crossNode.showSteps && crossNode.showDeterminant, crossNode.w, crossNode.showIdentities, crossNode.origin)
-          : undefined;
+        const crossStudy = computeCrossProductStudy(
+          crossNode.u,
+          crossNode.v,
+          crossNode.reverseOrder,
+          Boolean(crossNode.showSteps && crossNode.showDeterminant),
+          crossNode.w,
+          crossNode.showIdentities,
+          crossNode.origin,
+        );
         
         // Manejo de animación de colapso
         let effectiveW = crossNode.w;
@@ -973,6 +1045,14 @@ export class MathMDCore {
         };
       }
 
+      case "conic": {
+        return {
+          ...node,
+          type: "conic",
+          conicScene: computeConicScene(node),
+        };
+      }
+
       case "timeline": {
         const currentValue = this.variables.get(node.name) ?? node.default ?? node.domain[0];
         return {
@@ -1054,10 +1134,34 @@ export class MathMDCore {
     return result;
   }
   
+  getNodeHeader(nodeId: string): MathMDNodeHeaderInfo | undefined {
+    const node = this.document.children.find((item) => item.id === nodeId);
+    if (!node) return undefined;
+    return describeMathMDNodeHeader(node);
+  }
+
+  getNodeReport(nodeId: string): StructuredNodeReport | null {
+    const node = this.document.children.find((item) => item.id === nodeId);
+    if (!node) return null;
+    const data = this.getNodeData(nodeId);
+    return buildStructuredNodeReport(node, data);
+  }
+
   clearCache() {
     this.nodeCache.clear();
   }
 }
+
+export {
+  describeMathMDNodeHeader,
+  buildStructuredNodeReport,
+  buildTrajectoryReadoutData,
+};
+export type {
+  MathMDNodeHeaderInfo,
+  StructuredNodeReport,
+  TrajectoryReadoutData,
+};
 
 export default MathMDCore;
 

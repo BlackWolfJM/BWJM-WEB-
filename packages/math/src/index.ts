@@ -10,7 +10,7 @@ import {
   computeRevolutionVolume,
   sampleRevolutionMesh,
 } from "./solidRevolution.js";
-import {
+import { 
   computeGreensTheorem,
   computeKinematics,
   computeKinematicsSeries,
@@ -25,6 +25,8 @@ export { expressionToLatex } from "./latex.js";
 export { serializeScientificTable } from "./scientificTable.js";
 export { generateFunctionTable, summarizeColumn, fitLinearRegression } from "./scientificAnalysis.js";
 export { sampleParametric2D } from "./parametric2d.js";
+export { samplePolar2D } from "./polar2d.js";
+export type { Polar2DSampleResult, PolarKinematics } from "./polar2d.js";
 export { sampleFlow2D } from "./flow2d.js";
 export { computeCalculusViz } from "./calculusViz.js";
 export { computeVectorStudy } from "./vectorStudy.js";
@@ -95,6 +97,145 @@ export {
   identifyConicFromMode,
 } from "./conicOps.js";
 export type { ConicType, ConicMode, ConicInfo } from "./conicOps.js";
+export {
+  circleFromCenterRadius,
+  circleFromCoefficients,
+  parseCircleEquation,
+  circleGeometryFromThreePoints,
+  resolveCircle,
+  serializeCircleBlock,
+} from "./conics/circleGeometry.js";
+export type { CircleCoefficients, CircleGeometry } from "./conics/circleGeometry.js";
+export {
+  parseEllipseEquation,
+  ellipseFromGeneral,
+  coefficientsFromEllipse,
+  ellipseAxisCrossings,
+  ellipseParametricPoint,
+  ellipseTangentNormal,
+  ellipseParametricTex,
+} from "./conics/ellipseEquation.js";
+export type {
+  EllipsePoint,
+  EllipseCoefficients,
+  EllipseDefinition,
+  EllipseLine,
+} from "./conics/ellipseEquation.js";
+export {
+  ellipsePoint,
+  ellipseFromCenter,
+  ellipseFromFoci,
+  resolveEllipse,
+  serializeEllipseBlock,
+} from "./conics/ellipseGeometry.js";
+export type { EllipseGeometry } from "./conics/ellipseGeometry.js";
+export {
+  parabolaPoint,
+  coefficientsFromParabola,
+  parabolaFromVertex,
+  parabolaFromFocusDirectrix,
+  parabolaFromGeneral,
+  parseParabolaEquation,
+  parabolaParametricPoint,
+  parabolaTangentNormal,
+  parabolaAxisIntersections,
+  parabolaParametricTex,
+  resolveParabola,
+  serializeParabolaBlock,
+} from "./conics/parabolaGeometry.js";
+export type {
+  ParabolaPoint,
+  ParabolaCoefficients,
+  ParabolaLine,
+  ParabolaGeometry,
+} from "./conics/parabolaGeometry.js";
+export {
+  hyperbolaPoint,
+  hyperbolaCoefficients,
+  hyperbolaFromCenter,
+  hyperbolaFromFoci,
+  hyperbolaFromGeneral,
+  parseHyperbolaEquation,
+  hyperbolaParametricPoint,
+  hyperbolaTangentNormal,
+  hyperbolaAxisIntersections,
+  hyperbolaParametricTex,
+  resolveHyperbola,
+  serializeHyperbolaBlock,
+} from "./conics/hyperbolaGeometry.js";
+export type {
+  HyperbolaPoint,
+  HyperbolaBranch,
+  HyperbolaCoefficients,
+  HyperbolaLine,
+  HyperbolaGeometry,
+} from "./conics/hyperbolaGeometry.js";
+export { computeConicScene } from "./conics/conicScene.js";
+export type {
+  ConicSceneCurve,
+  ConicSceneMarker,
+  ConicSceneResult,
+} from "./conics/conicScene.js";
+export {
+  formatCalculusLatex,
+  describeMathMDNodeHeader,
+  buildCalculusNodeReport,
+  buildVectorNodeReport,
+  buildContourNodeReport,
+  buildCrossProductNodeReport,
+  buildConicNodeReport,
+  buildPlot2DNodeReport,
+  buildSurface3DNodeReport,
+  buildParametric2DNodeReport,
+  buildPolar2DNodeReport,
+  buildVectorField2DNodeReport,
+  buildCurve3DNodeReport,
+  buildLine3DNodeReport,
+  buildPlane3DNodeReport,
+  buildAngleBetweenLinesNodeReport,
+  buildAngleBetweenPlanesNodeReport,
+  buildLinePlaneAngleNodeReport,
+  buildPointPlaneDistanceNodeReport,
+  buildPointLineDistanceNodeReport,
+  buildLinesDistanceNodeReport,
+  buildGradientNodeReport,
+  buildTangentPlaneNodeReport,
+  buildFieldNodeReport,
+  buildPointNodeReport,
+  buildQuadric3DNodeReport,
+  buildCoord3DNodeReport,
+  buildLimit2DNodeReport,
+  buildHessian3DNodeReport,
+  buildLagrangeNodeReport,
+  buildTrajectoryReadoutData,
+  buildStructuredNodeReport,
+} from "./nodeReports.js";
+export {
+  computeQuadric3DStudy,
+  computeCoord3DStudy,
+  computeLimit2DStudy,
+  computeHessian3DStudy,
+  computeLagrangeStudy,
+  type QuadricPresetKind,
+  type QuadricMeshPatch,
+  type QuadricTraceCurve3D,
+  type Quadric3DStudyResult,
+  type Coord3DStudyResult,
+  type LimitPathSample,
+  type Limit2DStudyResult,
+  type CriticalPointClassification,
+  type Hessian3DStudyResult,
+  type LagrangeCandidatePoint,
+  type LagrangeStudyResult,
+} from "./multivariableStudy.js";
+export type {
+  MathMDNodeHeaderInfo,
+  ReportMetricItem,
+  ReportDetailSection,
+  ReportStepItem,
+  StructuredNodeReport,
+  TrajectoryReadoutData,
+} from "./nodeReports.js";
 export type {
   AnticommutativityInfo,
   DistributivityInfo,
@@ -160,6 +301,26 @@ export type {
   VectorFieldAnalysis2D,
   VectorFieldPoint2D,
 } from "./vectorCalculus.js";
+export {
+  computeDoubleIntegral3DStudy,
+  computeJacobian2DStudy,
+  computeLineIntegralStudy,
+  computeParametricSurfaceStudy,
+  computeVectorTheorem3DStudy,
+} from "./vectorCalculusStudy.js";
+export type {
+  DoubleIntegralRegionKind,
+  RiemannPrism3D,
+  DoubleIntegral3DStudyResult,
+  JacobianCurve2D,
+  Jacobian2DStudyResult,
+  LineIntegralStudyResult,
+  ParametricSurfaceStudyResult,
+  VectorTheoremMode,
+  VectorTheoremShapeKind,
+  TheoremMesh3D,
+  VectorTheorem3DStudyResult,
+} from "./vectorCalculusStudy.js";
 
 export default {
   compileExpression,

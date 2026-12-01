@@ -70,6 +70,17 @@ export function isPreviewReadyMessage(value: unknown): value is { type: "ready" 
   return typeof value === "object" && value !== null && (value as { type?: unknown }).type === "ready";
 }
 
+export function isPreviewEditMessage(
+  value: unknown,
+): value is { type: "editDocument"; source: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { type?: unknown }).type === "editDocument" &&
+    typeof (value as { source?: unknown }).source === "string"
+  );
+}
+
 function toEditorDiagnostic(diagnostic: MathMDDiagnostic): EditorDiagnostic {
   const range = diagnostic.range ?? {
     start: { line: 1, column: 1, offset: 0 },

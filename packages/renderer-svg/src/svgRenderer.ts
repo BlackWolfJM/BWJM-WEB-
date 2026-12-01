@@ -40,16 +40,16 @@ export class SVGRenderer {
     this.svgElement.setAttribute("viewBox", `0 0 ${width} ${height}`);
     this.svgElement.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     
-    // Add default styling
+    // Add default styling (do not hardcode stroke on .plot-line so SVG stroke attribute applies)
     const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
     style.textContent = `
-      .axis { stroke: #333; stroke-width: 1; }
-      .grid { stroke: #eee; stroke-width: 0.5; }
-      .plot-line { stroke: #0066cc; stroke-width: 2; fill: none; }
-      .vector { stroke: #cc0000; stroke-width: 2; fill: #cc0000; }
-      .vector-head { fill: #cc0000; }
+      .axis { stroke: #334155; stroke-width: 1.25; }
+      .grid { stroke: #cbd5e1; stroke-width: 1; stroke-dasharray: 3 3; }
+      .plot-line { stroke-width: 2.5; fill: none; }
+      .vector { stroke-width: 2; }
+      .vector-head { }
       .point { fill: #009900; }
-      .label { font-family: Arial, sans-serif; font-size: 12px; fill: #333; }
+      .label { font-family: Arial, sans-serif; font-size: 12px; fill: #334155; }
     `;
     this.svgElement.appendChild(style);
     
@@ -78,6 +78,10 @@ export class SVGRenderer {
         this.renderParametric2D(node as any);
         break;
 
+      case "polar2d":
+        this.renderPolar2D(node as any);
+        break;
+
       case "plot2d":
         this.renderPlot2D(node);
         break;
@@ -97,7 +101,11 @@ export class SVGRenderer {
       case "vectorfield2d":
         this.renderVectorField2D(node as RenderedVectorFieldNode);
         break;
-        
+
+      case "conic":
+        this.renderConic(node as any);
+        break;
+
       default:
         // For unsupported node types, render placeholder
         this.renderPlaceholder(node);
@@ -145,7 +153,7 @@ export class SVGRenderer {
     const loX = midX - spanX / 2, hiX = midX + spanX / 2;
     const loY = midY - spanY / 2, hiY = midY + spanY / 2;
     const transform = this.createTransform(loX, hiX, loY, hiY);
-    this.renderGrid(transform,loX,hiX,loY,hiY,.25);
+    this.renderGrid(transform,loX,hiX,loY,hiY,.35);
     this.renderAxes(transform,loX,hiX,loY,hiY);
     const pointString = (p:number[]) => transform.x(p[0]).toFixed(2) + "," + transform.y(p[1]).toFixed(2);
     for (const polygon of polygons) {
@@ -160,11 +168,12 @@ export class SVGRenderer {
         item.setAttribute("data-y-top", String(polygon.points[2][1]));
       }
       if (node.mode === "riemann") item.setAttribute("data-riemann-rectangle", "");
-      item.setAttribute("fill", node.color ?? polygon.fill ?? "#93c5fd");
-      item.setAttribute("fill-opacity", "0.38");
-      item.setAttribute("stroke", "#64748b");
-      item.setAttribute("stroke-opacity", "0.4");
-      item.setAttribute("stroke-width", "1");
+      const rectColor = node.color ?? polygon.fill ?? "#93c5fd";
+      item.setAttribute("fill", rectColor);
+      item.setAttribute("fill-opacity", node.mode === "riemann" ? "0.42" : "0.38");
+      item.setAttribute("stroke", node.mode === "riemann" ? rectColor : "#64748b");
+      item.setAttribute("stroke-opacity", node.mode === "riemann" ? "0.85" : "0.4");
+      item.setAttribute("stroke-width", node.mode === "riemann" ? "1.35" : "1");
       this.svgElement.appendChild(item);
     }
     for (const guide of guides) {
@@ -349,10 +358,201 @@ export class SVGRenderer {
   }
 
   /**
+   * Render a 2D polar curve r = f(theta) with concentric polar grid rings,
+   * angular rays (every 30°), and optional animated radius vector r(theta).
+   */
+  private renderPolar2D(
+    node: Extract<MathMDNode, { type: "polar2d" }> & {
+      points?: number[][];
+      maxRadius?: number;
+      currentTheta?: number;
+      kinematics?: {
+        theta: number;
+        r: number;
+        position: { x: number; y: number };
+        tangent: { x: number; y: number };
+      };
+    },
+  ): void {
+    const pairs = (node.points ?? []).filter(
+      (p) => p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]),
+    );
+    const maxR = Math.max(node.maxRadius ?? 1, 0.25);
+    const extent = maxR * 1.22;
+
+    // Maintain 1:1 geometric aspect ratio so polar circles are never stretched into ellipses
+    const aspect = this.width / Math.max(this.height, 1);
+    const xExtent = aspect >= 1 ? extent * aspect : extent;
+    const yExtent = aspect >= 1 ? extent : extent / aspect;
+    const tx = this.createTransform(-xExtent, xExtent, -yExtent, yExtent);
+    const cx = tx.x(0);
+    const cy = tx.y(0);
+
+    if (node.polarGrid !== false) {
+      const rings = 4;
+      for (let i = 1; i <= rings; i++) {
+        const rVal = (maxR * i) / rings;
+        const rx = Math.abs(tx.x(rVal) - cx);
+        const ry = Math.abs(tx.y(rVal) - cy);
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+        circle.setAttribute("cx", cx.toFixed(2));
+        circle.setAttribute("cy", cy.toFixed(2));
+        circle.setAttribute("rx", rx.toFixed(2));
+        circle.setAttribute("ry", ry.toFixed(2));
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("stroke", "#cbd5e1");
+        circle.setAttribute("stroke-width", i === rings ? "1.2" : "0.9");
+        circle.setAttribute("stroke-dasharray", i === rings ? "none" : "3 3");
+        circle.setAttribute("class", "polar-grid-ring");
+        this.svgElement.appendChild(circle);
+
+        const rLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        rLabel.setAttribute("x", (cx + rx + 3).toFixed(2));
+        rLabel.setAttribute("y", (cy - 3).toFixed(2));
+        rLabel.setAttribute("font-size", "10.5");
+        rLabel.setAttribute("fill", "#64748b");
+        rLabel.textContent = Number(rVal.toFixed(2)).toString();
+        this.svgElement.appendChild(rLabel);
+      }
+
+      const angleLabels: ReadonlyArray<readonly [number, string]> = [
+        [0, "0"],
+        [Math.PI / 6, "π/6"],
+        [Math.PI / 3, "π/3"],
+        [Math.PI / 2, "π/2"],
+        [(2 * Math.PI) / 3, "2π/3"],
+        [(5 * Math.PI) / 6, "5π/6"],
+        [Math.PI, "π"],
+        [(7 * Math.PI) / 6, "7π/6"],
+        [(4 * Math.PI) / 3, "4π/3"],
+        [(3 * Math.PI) / 2, "3π/2"],
+        [(5 * Math.PI) / 3, "5π/3"],
+        [(11 * Math.PI) / 6, "11π/6"],
+      ];
+      const rayRadius = maxR * 1.05;
+      const labelRadius = maxR * 1.14;
+      for (const [ang, text] of angleLabels) {
+        const xEnd = tx.x(rayRadius * Math.cos(ang));
+        const yEnd = tx.y(rayRadius * Math.sin(ang));
+        const ray = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        ray.setAttribute("x1", cx.toFixed(2));
+        ray.setAttribute("y1", cy.toFixed(2));
+        ray.setAttribute("x2", xEnd.toFixed(2));
+        ray.setAttribute("y2", yEnd.toFixed(2));
+        ray.setAttribute("stroke", "#cbd5e1");
+        ray.setAttribute("stroke-width", "0.9");
+        ray.setAttribute("stroke-dasharray", "3 3");
+        ray.setAttribute("class", "polar-grid-ray");
+        this.svgElement.appendChild(ray);
+
+        const lx = tx.x(labelRadius * Math.cos(ang));
+        const ly = tx.y(labelRadius * Math.sin(ang));
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", lx.toFixed(2));
+        label.setAttribute("y", (ly + 4).toFixed(2));
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("font-size", "11");
+        label.setAttribute("fill", "#475569");
+        label.textContent = text;
+        this.svgElement.appendChild(label);
+      }
+    }
+
+    this.renderAxes(tx, -xExtent, xExtent, -yExtent, yExtent);
+
+    if (pairs.length >= 2) {
+      const makePath = (pts: number[][]): SVGPathElement => {
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute(
+          "d",
+          pts
+            .map(
+              (pt, idx) =>
+                (idx === 0 ? "M " : " L ") +
+                tx.x(pt[0]).toFixed(2) +
+                " " +
+                tx.y(pt[1]).toFixed(2),
+            )
+            .join(""),
+        );
+        p.setAttribute("fill", "none");
+        return p;
+      };
+
+      const curvePath = makePath(pairs);
+      curvePath.setAttribute("class", "plot-line");
+      curvePath.setAttribute("stroke", node.color ?? "#0284c7");
+      curvePath.setAttribute("stroke-width", "2.5");
+      this.svgElement.appendChild(curvePath);
+
+      if (node.animated && node.kinematics) {
+        const thetaNow = node.currentTheta ?? node.thetaDomain[0];
+        const frac = Math.max(
+          0,
+          Math.min(
+            1,
+            (thetaNow - node.thetaDomain[0]) /
+              Math.max(1e-9, node.thetaDomain[1] - node.thetaDomain[0]),
+          ),
+        );
+        if (node.showTrail !== false) {
+          const count = Math.max(1, Math.floor(frac * (pairs.length - 1)));
+          const trail = makePath(pairs.slice(0, count + 1));
+          trail.setAttribute("stroke", "#e11d48");
+          trail.setAttribute("stroke-width", "3.6");
+          trail.setAttribute("stroke-linecap", "round");
+          this.svgElement.appendChild(trail);
+        }
+
+        const pos = node.kinematics.position;
+        if (Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+          const px = tx.x(pos.x);
+          const py = tx.y(pos.y);
+
+          if (node.showRadiusVector !== false) {
+            const radiusLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            radiusLine.setAttribute("x1", cx.toFixed(2));
+            radiusLine.setAttribute("y1", cy.toFixed(2));
+            radiusLine.setAttribute("x2", px.toFixed(2));
+            radiusLine.setAttribute("y2", py.toFixed(2));
+            radiusLine.setAttribute("stroke", "#e11d48");
+            radiusLine.setAttribute("stroke-width", "2.2");
+            this.svgElement.appendChild(radiusLine);
+          }
+
+          if (node.showTangent) {
+            const tVec = node.kinematics.tangent;
+            const len = maxR * 0.35;
+            const ex = tx.x(pos.x + tVec.x * len);
+            const ey = tx.y(pos.y + tVec.y * len);
+            const tLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            tLine.setAttribute("x1", px.toFixed(2));
+            tLine.setAttribute("y1", py.toFixed(2));
+            tLine.setAttribute("x2", ex.toFixed(2));
+            tLine.setAttribute("y2", ey.toFixed(2));
+            tLine.setAttribute("stroke", "#059669");
+            tLine.setAttribute("stroke-width", "2.2");
+            this.svgElement.appendChild(tLine);
+          }
+
+          const particle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          particle.setAttribute("cx", px.toFixed(2));
+          particle.setAttribute("cy", py.toFixed(2));
+          particle.setAttribute("r", "6.5");
+          particle.setAttribute("fill", "#e11d48");
+          particle.setAttribute("stroke", "#ffffff");
+          particle.setAttribute("stroke-width", "2");
+          this.svgElement.appendChild(particle);
+        }
+      }
+    }
+  }
+
+  /**
    * Render a contour node
    */
   private renderContour(node: RenderedContour): void {
-    const { color = '#0066cc', surface } = node;
+    const { color = "#0284c7", surface, grid = true, showLabels = true } = node;
     if (!surface) {
       this.renderPlaceholder(node);
       return;
@@ -371,7 +571,33 @@ export class SVGRenderer {
       node.xDomain[0], node.xDomain[1], node.yDomain[0], node.yDomain[1],
     );
 
-    for (const level of levels) {
+    if (grid !== false) {
+      this.renderGrid(
+        transform,
+        node.xDomain[0],
+        node.xDomain[1],
+        node.yDomain[0],
+        node.yDomain[1],
+        0.35,
+      );
+    }
+    this.renderAxes(
+      transform,
+      node.xDomain[0],
+      node.xDomain[1],
+      node.yDomain[0],
+      node.yDomain[1],
+    );
+
+    const placedLabels: Array<{ x: number; y: number }> = [];
+
+    for (let levelIdx = 0; levelIdx < levels.length; levelIdx += 1) {
+      const level = levels[levelIdx];
+      let bestLabelCandidate: { x: number; y: number } | null = null;
+      let bestScore = Infinity;
+      const targetX = this.width * (0.28 + ((levelIdx * 0.17) % 0.44));
+      const targetY = this.height * (0.24 + ((levelIdx * 0.23) % 0.52));
+
       for (let row = 0; row < surface.z.length - 1; row += 1) {
         for (let column = 0; column < surface.z[row].length - 1; column += 1) {
           const corners = [
@@ -399,15 +625,58 @@ export class SVGRenderer {
             };
             const start = interpolate(firstEdge);
             const end = interpolate(secondEdge);
+            const sx = transform.x(start[0]);
+            const sy = transform.y(start[1]);
+            const ex = transform.x(end[0]);
+            const ey = transform.y(end[1]);
             const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            line.setAttribute("x1", transform.x(start[0]).toString());
-            line.setAttribute("y1", transform.y(start[1]).toString());
-            line.setAttribute("x2", transform.x(end[0]).toString());
-            line.setAttribute("y2", transform.y(end[1]).toString());
+            line.setAttribute("x1", sx.toString());
+            line.setAttribute("y1", sy.toString());
+            line.setAttribute("x2", ex.toString());
+            line.setAttribute("y2", ey.toString());
             line.setAttribute("stroke", color);
-            line.setAttribute("stroke-width", "1.5");
+            line.setAttribute("stroke-width", "1.75");
             this.svgElement.appendChild(line);
+
+            if (showLabels !== false) {
+              const mx = (sx + ex) / 2;
+              const my = (sy + ey) / 2;
+              const score = Math.hypot(mx - targetX, my - targetY);
+              if (
+                mx > 36 &&
+                mx < this.width - 36 &&
+                my > 26 &&
+                my < this.height - 26 &&
+                score < bestScore
+              ) {
+                bestScore = score;
+                bestLabelCandidate = { x: mx, y: my };
+              }
+            }
           }
+        }
+      }
+
+      if (showLabels !== false && bestLabelCandidate) {
+        const collides = placedLabels.some(
+          (p) => Math.hypot(p.x - bestLabelCandidate!.x, p.y - bestLabelCandidate!.y) < 28,
+        );
+        if (!collides) {
+          placedLabels.push(bestLabelCandidate);
+          const lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          lbl.setAttribute("x", bestLabelCandidate.x.toFixed(1));
+          lbl.setAttribute("y", bestLabelCandidate.y.toFixed(1));
+          lbl.setAttribute("text-anchor", "middle");
+          lbl.setAttribute("dominant-baseline", "middle");
+          lbl.setAttribute("font-size", "10.5");
+          lbl.setAttribute("font-weight", "700");
+          lbl.setAttribute("fill", color);
+          lbl.setAttribute("stroke", "#ffffff");
+          lbl.setAttribute("stroke-width", "3.2");
+          lbl.setAttribute("paint-order", "stroke");
+          const rounded = Object.is(level, -0) ? 0 : Number(level.toFixed(2));
+          lbl.textContent = `c=${rounded}`;
+          this.svgElement.appendChild(lbl);
         }
       }
     }
@@ -492,7 +761,7 @@ export class SVGRenderer {
     
     // Render grid
     if (grid) {
-      this.renderGrid(transform, viewXMin, viewXMax, viewYMin, viewYMax);
+      this.renderGrid(transform, viewXMin, viewXMax, viewYMin, viewYMax, 0.9);
     }
     
     // Render axes
@@ -525,67 +794,145 @@ export class SVGRenderer {
   }
   
   /** Several mathematical vectors in one axis system (the same .bwjm block). */
-  private renderVectorStudy2D(study: {
-    arrows: Array<{
-      label: string; start: number[]; end: number[];
-      role: "primary" | "secondary" | "result" | "guide"; dashed?: boolean;
-    }>;
-  }): void {
-    const coordinates = study.arrows.flatMap(a => [a.start, a.end]);
-    const xValues = [0, ...coordinates.map(p => p[0])];
-    const yValues = [0, ...coordinates.map(p => p[1])];
-    const x0 = Math.min(...xValues), x1 = Math.max(...xValues);
-    const y0 = Math.min(...yValues), y1 = Math.max(...yValues);
+  private renderVectorStudy2D(
+    study: {
+      arrows: Array<{
+        label: string;
+        start: number[];
+        end: number[];
+        role: "primary" | "secondary" | "result" | "guide";
+        dashed?: boolean;
+      }>;
+    },
+    primaryColor?: string,
+  ): void {
+    const coordinates = study.arrows.flatMap((a) => [a.start, a.end]);
+    const xValues = [0, ...coordinates.map((p) => p[0])];
+    const yValues = [0, ...coordinates.map((p) => p[1])];
+    const x0 = Math.min(...xValues);
+    const x1 = Math.max(...xValues);
+    const y0 = Math.min(...yValues);
+    const y1 = Math.max(...yValues);
     const extent = Math.max(1, x1 - x0, y1 - y0);
-    const padding = Math.max(0.5, extent * 0.18);
-    const transform = this.createTransform(x0 - padding, x1 + padding, y0 - padding, y1 + padding);
-    this.renderGrid(transform, x0 - padding, x1 + padding, y0 - padding, y1 + padding, 0.2);
-    this.renderAxes(transform, x0 - padding, x1 + padding, y0 - padding, y1 + padding);
-    const colors = {
-      primary: "#2563eb", secondary: "#d97706",
-      result: "#047857", guide: "#64748b"
+    const padding = Math.max(0.75, extent * 0.22);
+
+    // Align bounds to clean 0.5 / 1.0 multiples for 5 axis intervals
+    const alignBounds = (minVal: number, maxVal: number): [number, number] => {
+      const rawMin = Math.floor((minVal - padding) * 2) / 2;
+      const rawMax = Math.ceil((maxVal + padding) * 2) / 2;
+      const step = Math.max(0.5, Math.ceil(((rawMax - rawMin) / 5) * 2) / 2);
+      return [rawMin, rawMin + step * 5];
     };
-    for (const segment of study.arrows) {
+    const [viewXMin, viewXMax] = alignBounds(x0, x1);
+    const [viewYMin, viewYMax] = alignBounds(y0, y1);
+
+    const transform = this.createTransform(viewXMin, viewXMax, viewYMin, viewYMax);
+    this.renderGrid(transform, viewXMin, viewXMax, viewYMin, viewYMax, 0.35);
+    this.renderAxes(transform, viewXMin, viewXMax, viewYMin, viewYMax);
+
+    const colors = {
+      primary: primaryColor && /^#[\da-f]{6}$/i.test(primaryColor) ? primaryColor : "#2563eb",
+      secondary: "#d97706",
+      result: "#047857",
+      guide: "#64748b",
+    };
+
+    const placedLabels: Array<{ x: number; y: number }> = [];
+
+    for (let idx = 0; idx < study.arrows.length; idx++) {
+      const segment = study.arrows[idx];
       const color = colors[segment.role];
-      const ax = transform.x(segment.start[0]), ay = transform.y(segment.start[1]);
-      const bx = transform.x(segment.end[0]), by = transform.y(segment.end[1]);
-      const line = document.createElementNS("http://www.w3.org/2000/svg","line");
-      for (const [key,value] of Object.entries({
-        x1: ax, y1: ay, x2: bx, y2: by,
-      })) line.setAttribute(key, String(value));
-      line.setAttribute("stroke",color);
-      line.setAttribute("stroke-width",segment.role==="result"?"3.2":"2.3");
-      if (segment.dashed) line.setAttribute("stroke-dasharray","6 5");
-      const accessibleTitle = document.createElementNS("http://www.w3.org/2000/svg","title");
+      const ax = transform.x(segment.start[0]);
+      const ay = transform.y(segment.start[1]);
+      const bx = transform.x(segment.end[0]);
+      const by = transform.y(segment.end[1]);
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len = Math.hypot(dx, dy);
+
+      // Skip zero-length guide vectors at the origin (e.g., OA when A = (0,0))
+      if (len <= 0.5 && segment.role === "guide") {
+        continue;
+      }
+
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      for (const [key, value] of Object.entries({
+        x1: ax,
+        y1: ay,
+        x2: bx,
+        y2: by,
+      })) {
+        line.setAttribute(key, String(value));
+      }
+      line.setAttribute("stroke", color);
+      line.setAttribute("stroke-width", segment.role === "result" ? "3.2" : "2.4");
+      if (segment.dashed) line.setAttribute("stroke-dasharray", "6 5");
+      const accessibleTitle = document.createElementNS("http://www.w3.org/2000/svg", "title");
       accessibleTitle.textContent = segment.label;
       line.appendChild(accessibleTitle);
       this.svgElement.appendChild(line);
-      const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy);
-      if (len>0.1 && !segment.dashed) {
-        const ux=dx/len,uy=dy/len;
-        const polygon=document.createElementNS("http://www.w3.org/2000/svg","polygon");
-        polygon.setAttribute("points",[
-          [bx,by],
-          [bx-11*ux-5*uy,by-11*uy+5*ux],
-          [bx-11*ux+5*uy,by-11*uy-5*ux],
-        ].map(p=>p.join(",")).join(" "));
-        polygon.setAttribute("fill",color);
+
+      if (len > 0.5 && !segment.dashed) {
+        const ux = dx / len;
+        const uy = dy / len;
+        const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        polygon.setAttribute(
+          "points",
+          [
+            [bx, by],
+            [bx - 11 * ux - 5 * uy, by - 11 * uy + 5 * ux],
+            [bx - 11 * ux + 5 * uy, by - 11 * uy - 5 * ux],
+          ]
+            .map((p) => p.join(","))
+            .join(" "),
+        );
+        polygon.setAttribute("fill", color);
         this.svgElement.appendChild(polygon);
-      } else if (len<=0.1) {
-        const point=document.createElementNS("http://www.w3.org/2000/svg","circle");
-        point.setAttribute("cx",String(bx));point.setAttribute("cy",String(by));
-        point.setAttribute("r","4");point.setAttribute("fill",color);
+      } else if (len <= 0.5) {
+        const point = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        point.setAttribute("cx", String(bx));
+        point.setAttribute("cy", String(by));
+        point.setAttribute("r", "4");
+        point.setAttribute("fill", color);
         this.svgElement.appendChild(point);
       }
-      if (!segment.dashed) {
-        const label=document.createElementNS("http://www.w3.org/2000/svg","text");
-        const labelOnLeft = bx > this.width / 2;
-        label.setAttribute("x", String(bx + (labelOnLeft ? -5 : 5)));
-        label.setAttribute("y", String(by - 7));
-        label.setAttribute("text-anchor", labelOnLeft ? "end" : "start");
-        label.setAttribute("fill",color);
-        label.setAttribute("font-size","12");
-        label.textContent=segment.label;
+
+      if (!segment.dashed && len > 0.5) {
+        const ux = dx / len;
+        const uy = dy / len;
+        // Normal vector pointing "above" the segment in SVG space
+        let nx = -uy;
+        let ny = ux;
+        if (ny > 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const sideSign = segment.role === "secondary" ? -1 : 1;
+        const tFrac = segment.role === "result" ? 0.55 : segment.role === "secondary" ? 0.48 : 0.45;
+        let lx = ax + dx * tFrac + nx * 14 * sideSign;
+        let ly = ay + dy * tFrac + ny * 14 * sideSign;
+
+        // Avoid collision with previously placed labels
+        for (const prev of placedLabels) {
+          if (Math.hypot(lx - prev.x, ly - prev.y) < 22) {
+            lx += nx * 16;
+            ly += ny * 16 - 12;
+          }
+        }
+        placedLabels.push({ x: lx, y: ly });
+
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", String(Math.round(lx)));
+        label.setAttribute("y", String(Math.round(ly)));
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("dominant-baseline", "middle");
+        label.setAttribute("fill", color);
+        label.setAttribute("font-size", "12.5");
+        label.setAttribute("font-weight", "700");
+        label.setAttribute("stroke", "#ffffff");
+        label.setAttribute("stroke-width", "3.5");
+        label.setAttribute("paint-order", "stroke");
+        label.textContent = segment.label;
         this.svgElement.appendChild(label);
       }
     }
@@ -597,7 +944,7 @@ export class SVGRenderer {
   private renderVector2D(node: Extract<MathMDNode, { type: "vector2d" }> & { origin: [number, number]; vector: [number, number]; end?: [number, number] }): void {
     const study = (node as typeof node & { study?: Parameters<SVGRenderer["renderVectorStudy2D"]>[0] }).study;
     if (study) {
-      this.renderVectorStudy2D(study);
+      this.renderVectorStudy2D(study, node.color);
       return;
     }
     const { origin, vector, label, color = "#cc0000" } = node;
@@ -672,44 +1019,223 @@ export class SVGRenderer {
   /**
    * Render a point2d node
    */
-  private renderPoint2D(node: Extract<MathMDNode, { type: "point2d" }> & { x: number; y: number; label?: string; color?: string }): void {
-    const { x, y, label, color = "#009900" } = node;
-    
-    // Create a view around the point
-    const range = 5; // Show 5 units around point by default
-    const viewXMin = x - range;
-    const viewXMax = x + range;
-    const viewYMin = y - range;
-    const viewYMax = y + range;
-    
-    // Create transformation
+  private renderPoint2D(
+    node: Extract<MathMDNode, { type: "point2d" }> & {
+      x: number;
+      y: number;
+      label?: string;
+      color?: string;
+      showProjections?: boolean;
+    },
+  ): void {
+    const { x, y, label = "P", color = "#0284c7", showProjections = true } = node;
+
+    // Ventana simétrica que incluye siempre el origen (0,0) y el punto (x,y) con holgura
+    const maxCoord = Math.max(Math.abs(x), Math.abs(y), 4);
+    const halfSpan = Math.ceil(maxCoord * 1.45);
+    const viewXMin = -halfSpan;
+    const viewXMax = halfSpan;
+    const viewYMin = -halfSpan;
+    const viewYMax = halfSpan;
+
     const transform = this.createTransform(viewXMin, viewXMax, viewYMin, viewYMax);
-    
-    // Render grid and axes
-    this.renderGrid(transform, viewXMin, viewXMax, viewYMin, viewYMax, 0.2);
+    this.renderGrid(transform, viewXMin, viewXMax, viewYMin, viewYMax, 0.35);
     this.renderAxes(transform, viewXMin, viewXMax, viewYMin, viewYMax);
-    
-    // Render point
+
+    const px = transform.x(x);
+    const py = transform.y(y);
+    const ox = transform.x(0);
+    const oy = transform.y(0);
+
+    if (showProjections) {
+      // Proyecciones ortogonales a los ejes X e Y
+      const projX = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      projX.setAttribute("x1", px.toString());
+      projX.setAttribute("y1", oy.toString());
+      projX.setAttribute("x2", px.toString());
+      projX.setAttribute("y2", py.toString());
+      projX.setAttribute("stroke", "#64748b");
+      projX.setAttribute("stroke-width", "1.6");
+      projX.setAttribute("stroke-dasharray", "5 4");
+      this.svgElement.appendChild(projX);
+
+      const projY = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      projY.setAttribute("x1", ox.toString());
+      projY.setAttribute("y1", py.toString());
+      projY.setAttribute("x2", px.toString());
+      projY.setAttribute("y2", py.toString());
+      projY.setAttribute("stroke", "#64748b");
+      projY.setAttribute("stroke-width", "1.6");
+      projY.setAttribute("stroke-dasharray", "5 4");
+      this.svgElement.appendChild(projY);
+
+      // Radio vector punteado desde el origen
+      const radLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      radLine.setAttribute("x1", ox.toString());
+      radLine.setAttribute("y1", oy.toString());
+      radLine.setAttribute("x2", px.toString());
+      radLine.setAttribute("y2", py.toString());
+      radLine.setAttribute("stroke", color);
+      radLine.setAttribute("stroke-width", "1.8");
+      radLine.setAttribute("stroke-dasharray", "3 3");
+      this.svgElement.appendChild(radLine);
+
+      for (const [axX, axY] of [
+        [px, oy],
+        [ox, py],
+      ] as const) {
+        const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("cx", axX.toString());
+        dot.setAttribute("cy", axY.toString());
+        dot.setAttribute("r", "3.2");
+        dot.setAttribute("fill", "#64748b");
+        this.svgElement.appendChild(dot);
+      }
+    }
+
+    // Punto principal
     const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    circle.setAttribute("cx", transform.x(x).toString());
-    circle.setAttribute("cy", transform.y(y).toString());
-    circle.setAttribute("r", "4");
+    circle.setAttribute("cx", px.toString());
+    circle.setAttribute("cy", py.toString());
+    circle.setAttribute("r", "5.5");
     circle.setAttribute("fill", color);
+    circle.setAttribute("stroke", "#ffffff");
+    circle.setAttribute("stroke-width", "1.8");
     this.svgElement.appendChild(circle);
-    
-    // Render label if provided
+
+    // Etiqueta con halo blanco y desplazamiento lateral para no chocar con los ejes
     if (label) {
       const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
       text.setAttribute("class", "label");
-      text.setAttribute("x", transform.x(x).toString());
-      text.setAttribute("y", transform.y(y).toString());
-      text.setAttribute("text-anchor", "middle");
-      text.setAttribute("dy", "-1.5em");
-      text.textContent = label;
+      const offsetX = x >= 0 ? 10 : -10;
+      const offsetY = y >= 0 ? -10 : 18;
+      text.setAttribute("x", (px + offsetX).toString());
+      text.setAttribute("y", (py + offsetY).toString());
+      text.setAttribute("text-anchor", x >= 0 ? "start" : "end");
+      text.setAttribute("fill", color);
+      text.setAttribute("font-weight", "700");
+      text.setAttribute("stroke", "#ffffff");
+      text.setAttribute("stroke-width", "3.5");
+      text.setAttribute("paint-order", "stroke");
+      text.textContent = label.includes("(") ? label : `${label}(${x}, ${y})`;
       this.svgElement.appendChild(text);
     }
   }
   
+  /**
+   * Render 2D conic sections (circle, ellipse, parabola, hyperbola) from precomputed conicScene
+   */
+  private renderConic(
+    node: Extract<MathMDNode, { type: "conic" }> & {
+      conicScene?: {
+        conicType: string;
+        xDomain: [number, number];
+        yDomain: [number, number];
+        curves: Array<{ points: Array<[number, number]>; color: string; dashed?: boolean }>;
+        guides: Array<{ points: Array<[number, number]>; color: string; dashed?: boolean; label?: string }>;
+        markers: Array<{ point: [number, number]; color: string; label: string }>;
+        error?: string;
+      };
+    },
+  ): void {
+    const scene = node.conicScene;
+    if (!scene) {
+      this.renderPlaceholder(node);
+      return;
+    }
+    if (scene.error) {
+      const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      text.setAttribute("class", "label");
+      text.setAttribute("x", "24");
+      text.setAttribute("y", "36");
+      text.setAttribute("fill", "#dc2626");
+      text.textContent = scene.error;
+      this.svgElement.appendChild(text);
+      return;
+    }
+
+    const padding = 20;
+    const plotWidth = Math.max(1, this.width - 2 * padding);
+    const plotHeight = Math.max(1, this.height - 2 * padding);
+    const aspect = plotWidth / plotHeight;
+
+    let [xMin, xMax] = scene.xDomain;
+    let [yMin, yMax] = scene.yDomain;
+    const xSpan = Math.max(1e-6, xMax - xMin);
+    const ySpan = Math.max(1e-6, yMax - yMin);
+    const xMid = (xMin + xMax) / 2;
+    const yMid = (yMin + yMax) / 2;
+
+    if (xSpan / ySpan < aspect) {
+      const adjustedHalfX = (ySpan * aspect) / 2;
+      xMin = xMid - adjustedHalfX;
+      xMax = xMid + adjustedHalfX;
+    } else {
+      const adjustedHalfY = xSpan / aspect / 2;
+      yMin = yMid - adjustedHalfY;
+      yMax = yMid + adjustedHalfY;
+    }
+
+    const transform = this.createTransform(xMin, xMax, yMin, yMax);
+    this.renderGrid(transform, xMin, xMax, yMin, yMax, 0.45);
+    this.renderAxes(transform, xMin, xMax, yMin, yMax);
+
+    for (const guide of scene.guides) {
+      if (guide.points.length < 2) continue;
+      const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      polyline.setAttribute(
+        "points",
+        guide.points.map(([px, py]) => `${transform.x(px)},${transform.y(py)}`).join(" "),
+      );
+      polyline.setAttribute("fill", "none");
+      polyline.setAttribute("stroke", guide.color);
+      polyline.setAttribute("stroke-width", "1.4");
+      if (guide.dashed) polyline.setAttribute("stroke-dasharray", "5 4");
+      this.svgElement.appendChild(polyline);
+    }
+
+    for (const curve of scene.curves) {
+      const valid = curve.points.filter(
+        ([px, py]) => Number.isFinite(px) && Number.isFinite(py),
+      );
+      if (valid.length < 2) continue;
+      const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      polyline.setAttribute(
+        "points",
+        valid.map(([px, py]) => `${transform.x(px)},${transform.y(py)}`).join(" "),
+      );
+      polyline.setAttribute("fill", "none");
+      polyline.setAttribute("stroke", curve.color);
+      polyline.setAttribute("stroke-width", "2.5");
+      if (curve.dashed) polyline.setAttribute("stroke-dasharray", "5 4");
+      this.svgElement.appendChild(polyline);
+    }
+
+    for (const marker of scene.markers) {
+      const [mx, my] = marker.point;
+      if (!Number.isFinite(mx) || !Number.isFinite(my)) continue;
+      const cx = transform.x(mx);
+      const cy = transform.y(my);
+      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      circle.setAttribute("cx", cx.toString());
+      circle.setAttribute("cy", cy.toString());
+      circle.setAttribute("r", "4.2");
+      circle.setAttribute("fill", marker.color);
+      circle.setAttribute("stroke", "#ffffff");
+      circle.setAttribute("stroke-width", "1.2");
+      this.svgElement.appendChild(circle);
+
+      const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      label.setAttribute("class", "label");
+      label.setAttribute("x", (cx + 7).toString());
+      label.setAttribute("y", (cy - 6).toString());
+      label.setAttribute("fill", marker.color);
+      label.setAttribute("font-weight", "600");
+      label.textContent = marker.label;
+      this.svgElement.appendChild(label);
+    }
+  }
+
   /**
    * Render placeholder for unsupported nodes
    */
@@ -756,7 +1282,7 @@ export class SVGRenderer {
     transform: { x: (x: number) => number; y: (y: number) => number },
     xMin: number, xMax: number,
     yMin: number, yMax: number,
-    opacity: number = 0.5
+    opacity: number = 0.85
   ): void {
     // Vertical grid lines
     const tickCount = 10;
@@ -772,6 +1298,7 @@ export class SVGRenderer {
       line.setAttribute("x2", x1.toString());
       line.setAttribute("y2", y2.toString());
       line.setAttribute("class", "grid");
+      line.setAttribute("stroke", "#cbd5e1");
       line.setAttribute("stroke-opacity", opacity.toString());
       this.svgElement.appendChild(line);
     }
@@ -790,6 +1317,7 @@ export class SVGRenderer {
       line.setAttribute("x2", x2.toString());
       line.setAttribute("y2", y2.toString());
       line.setAttribute("class", "grid");
+      line.setAttribute("stroke", "#cbd5e1");
       line.setAttribute("stroke-opacity", opacity.toString());
       this.svgElement.appendChild(line);
     }
@@ -847,7 +1375,7 @@ export class SVGRenderer {
           text.setAttribute("x", xPos.toString());
           text.setAttribute("y", labelY.toString());
           text.setAttribute("text-anchor", i === 0 ? "start" : i === xIntervals ? "end" : "middle");
-          text.textContent = Math.abs(x) >= 1e4 ? x.toExponential(1) : x.toFixed(2);
+          text.textContent = Math.abs(x) >= 1e4 ? x.toExponential(1) : Number(x.toFixed(2)).toString();
           this.svgElement.appendChild(text);
         }
       }
@@ -874,7 +1402,7 @@ export class SVGRenderer {
           text.setAttribute("x", labelX.toString());
           text.setAttribute("y", yPos.toString());
           text.setAttribute("text-anchor", labelOnRight ? "start" : "end");
-          text.textContent = Math.abs(y) >= 1e4 ? y.toExponential(1) : y.toFixed(2);
+          text.textContent = Math.abs(y) >= 1e4 ? y.toExponential(1) : Number(y.toFixed(2)).toString();
           this.svgElement.appendChild(text);
         }
       }

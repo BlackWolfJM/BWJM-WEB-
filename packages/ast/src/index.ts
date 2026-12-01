@@ -101,6 +101,7 @@ export interface Plot2DNode extends MathMDNodeBase {
   grid?: boolean;
   axes?: boolean;
   interactive?: boolean;
+  showInfo?: boolean;
   label?: string;
   color?: string;
 }
@@ -134,6 +135,7 @@ export interface VectorStudyOptions {
   factor?: number | string;
   secondFactor?: number | string;
   showSteps?: boolean;
+  showInfo?: boolean;
 }
 export interface Vector2DNode extends MathMDNodeBase, VectorStudyOptions {
   type: "vector2d";
@@ -173,6 +175,7 @@ export interface VectorField2DNode extends MathMDNodeBase {
   xDomain: [number, number];
   yDomain: [number, number];
   density?: number;
+  showInfo?: boolean;
   color?: string;
 }
 
@@ -180,8 +183,13 @@ export interface GradientNode extends MathMDNodeBase {
   type: "gradient";
   function: string;
   point: [number, number];
+  direction?: [number, number];
+  xDomain?: [number, number];
+  yDomain?: [number, number];
   showSurface?: boolean;
   showLevelCurves?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
   color?: string;
 }
 
@@ -189,6 +197,11 @@ export interface TangentPlaneNode extends MathMDNodeBase {
   type: "tangentplane";
   function: string;
   point: [number, number];
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+  showNormal?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
   color?: string;
 }
 
@@ -212,6 +225,7 @@ export interface CrossProductNode extends MathMDNodeBase {
   showTriangle?: boolean;
   showVolume?: boolean;
   showSteps?: boolean;
+  showInfo?: boolean;
   reverseOrder?: boolean;
   showDeterminant?: boolean;
   showRightHand?: boolean;
@@ -248,6 +262,8 @@ export interface Line3DNode extends MathMDNodeBase {
   showPoint?: boolean;
   showDirection?: boolean;
   showSegment?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
   segmentT?: [number, number];
   color?: string;
   colorPoint?: string;
@@ -296,6 +312,8 @@ export interface Plane3DNode extends MathMDNodeBase {
   showPoint?: boolean;
   showNormal?: boolean;
   showIntercepts?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
   color?: string;
   colorPoint?: string;
   colorNormal?: string;
@@ -307,16 +325,42 @@ export interface Plane3DNode extends MathMDNodeBase {
   label?: string;
 }
 
+export interface Line3DSubSpec {
+  point: [number, number, number];
+  direction: [number, number, number];
+  tDomain?: [number, number];
+}
+
+export interface Plane3DSubSpec {
+  mode?: Plane3DMode;
+  point?: [number, number, number];
+  normal?: [number, number, number];
+  pointA?: [number, number, number];
+  pointB?: [number, number, number];
+  pointC?: [number, number, number];
+  vectorU?: [number, number, number];
+  vectorV?: [number, number, number];
+  A?: number;
+  B?: number;
+  C?: number;
+  D?: number;
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+}
+
 /**
  * Nodo para visualización del ángulo entre dos rectas 3D.
  * Muestra dos rectas con sus vectores directores y el arco del ángulo menor.
  */
 export interface AngleBetweenLinesNode extends MathMDNodeBase {
   type: "anglebetweenlines";
-  line1: Line3DNode;
-  line2: Line3DNode;
+  line1: Line3DSubSpec;
+  line2: Line3DSubSpec;
   showArc?: boolean;
   showProjection?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
   colorLine1?: string;
   colorLine2?: string;
   colorArc?: string;
@@ -331,10 +375,14 @@ export interface AngleBetweenLinesNode extends MathMDNodeBase {
  */
 export interface AngleBetweenPlanesNode extends MathMDNodeBase {
   type: "anglebetweenplanes";
-  plane1: Plane3DNode;
-  plane2: Plane3DNode;
+  plane1: Plane3DSubSpec;
+  plane2: Plane3DSubSpec;
   showDiedro?: boolean;
   showNormals?: boolean;
+  showIntersection?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
   colorPlane1?: string;
   colorPlane2?: string;
   colorNormal1?: string;
@@ -352,10 +400,13 @@ export interface AngleBetweenPlanesNode extends MathMDNodeBase {
  */
 export interface LinePlaneAngleNode extends MathMDNodeBase {
   type: "lineplaneangle";
-  line: Line3DNode;
-  plane: Plane3DNode;
+  line: Line3DSubSpec;
+  plane: Plane3DSubSpec;
   showProjection?: boolean;
   showPerpendicular?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
   colorLine?: string;
   colorPlane?: string;
   colorProjection?: string;
@@ -365,15 +416,22 @@ export interface LinePlaneAngleNode extends MathMDNodeBase {
   labelProjection?: string;
 }
 
+export type Point3DCoordsSpec =
+  | [number, number, number]
+  | { x: number; y: number; z: number; label?: string; color?: string };
+
 /**
- * Nodo para visualización de distancia punto-punto.
+ * Nodo para visualización de distancia punto-plano.
  */
 export interface PointPlaneDistanceNode extends MathMDNodeBase {
   type: "pointplanedistance";
-  point: Point3DNode;
-  plane: Plane3DNode;
+  point: Point3DCoordsSpec;
+  plane: Plane3DSubSpec;
   showPerpendicular?: boolean;
   showFoot?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
   colorPoint?: string;
   colorPlane?: string;
   colorPerpendicular?: string;
@@ -387,10 +445,13 @@ export interface PointPlaneDistanceNode extends MathMDNodeBase {
  */
 export interface PointLineDistanceNode extends MathMDNodeBase {
   type: "pointlinedistance";
-  point: Point3DNode;
-  line: Line3DNode;
+  point: Point3DCoordsSpec;
+  line: Line3DSubSpec;
   showPerpendicular?: boolean;
   showFoot?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
   colorPoint?: string;
   colorLine?: string;
   colorPerpendicular?: string;
@@ -404,10 +465,13 @@ export interface PointLineDistanceNode extends MathMDNodeBase {
  */
 export interface LinesDistanceNode extends MathMDNodeBase {
   type: "linesdistance";
-  line1: Line3DNode;
-  line2: Line3DNode;
+  line1: Line3DSubSpec;
+  line2: Line3DSubSpec;
   showClosestPoints?: boolean;
   showCommonPerpendicular?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
   colorLine1?: string;
   colorLine2?: string;
   colorPerpendicular?: string;
@@ -502,6 +566,7 @@ export interface ConicNode extends MathMDNodeBase {
   viewCenter?: [number,number];
   viewSpan?: number;
   showEquation?: boolean;
+  showInfo?: boolean;
   showInteractiveControls?: boolean;
   radiusAngle?: number;
   diameterAngle?: number;
@@ -547,6 +612,8 @@ export interface Point2DNode extends MathMDNodeBase {
   type: "point2d";
   x: number;
   y: number;
+  showProjections?: boolean;
+  showInfo?: boolean;
   label?: string;
   color?: string;
 }
@@ -556,6 +623,8 @@ export interface Point3DNode extends MathMDNodeBase {
   x: number;
   y: number;
   z: number;
+  showProjections?: boolean;
+  showInfo?: boolean;
   label?: string;
   color?: string;
 }
@@ -582,10 +651,14 @@ export interface GeometryNode extends MathMDNodeBase {
 
 export interface ContourNode extends MathMDNodeBase {
   type: "contour";
+  paramControls?: GraphParameterControls;
   function: string;
   xDomain: [number, number];
   yDomain: [number, number];
   levels?: number | number[];
+  grid?: boolean;
+  showLabels?: boolean;
+  showInfo?: boolean;
   color?: string;
 }
 
@@ -652,6 +725,7 @@ export interface FieldNode extends MathMDNodeBase {
   yDomain: [number, number];
   zDomain?: [number, number];
   density?: number;
+  showInfo?: boolean;
   color?: string;
   // For particle integration
   timelineRef?: string;
@@ -722,6 +796,24 @@ export interface Parametric2DNode extends MathMDNodeBase {
   showAcceleration?: boolean;
   showTangent?: boolean;
   showNormal?: boolean;
+  showInfo?: boolean;
+}
+
+export interface Polar2DNode extends MathMDNodeBase {
+  type: "polar2d";
+  paramControls?: GraphParameterControls;
+  r: string;
+  thetaDomain: [number, number];
+  samples?: number;
+  timelineRef?: string;
+  color?: string;
+  polarGrid?: boolean;
+  showRadiusVector?: boolean;
+  showTangent?: boolean;
+  animated?: boolean;
+  showTrail?: boolean;
+  showInfo?: boolean;
+  label?: string;
 }
 
 export interface Flow2DNode extends MathMDNodeBase {
@@ -737,6 +829,7 @@ export interface Flow2DNode extends MathMDNodeBase {
   color?: string;
   showVectors?: boolean;
   showParticles?: boolean;
+  showInfo?: boolean;
 }
 
 export interface FunctionTableNode extends MathMDNodeBase {
@@ -783,6 +876,7 @@ export interface CalculusVizNode extends MathMDNodeBase {
   mode: CalculusVizMode;
   domain: [number, number];
   partitions?: number | string;
+  riemannMethod?: "left" | "right" | "midpoint";
   upperBound?: string;
   color?: string;
   f?: string;
@@ -800,6 +894,174 @@ export interface CalculusVizNode extends MathMDNodeBase {
   axisOffset?: number;
   method?: "disks" | "washers" | "shells";
   samples?: number;
+  showInfo?: boolean;
+}
+
+export type QuadricPreset =
+  | "ellipsoid"
+  | "hyperboloid-one"
+  | "hyperboloid-two"
+  | "elliptic-cone"
+  | "elliptic-paraboloid"
+  | "hyperbolic-paraboloid"
+  | "cylinder";
+
+export interface Quadric3DNode extends MathMDNodeBase {
+  type: "quadric3d";
+  preset: QuadricPreset;
+  a?: number;
+  b?: number;
+  c?: number;
+  center?: [number, number, number];
+  traceAxis?: "x" | "y" | "z";
+  traceValue?: number;
+  showTracePlane?: boolean;
+  showTraceCurve?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export interface Coord3DNode extends MathMDNodeBase {
+  type: "coord3d";
+  system: "cylindrical" | "spherical";
+  point: [number, number, number];
+  showSurfaces?: boolean;
+  showBasis?: boolean;
+  showProjections?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export interface Limit2DNode extends MathMDNodeBase {
+  type: "limit2d";
+  function: string;
+  point: [number, number];
+  slopes?: number[];
+  parabolas?: number[];
+  radius?: number;
+  showSurface?: boolean;
+  showPaths?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export interface Hessian3DNode extends MathMDNodeBase {
+  type: "hessian3d";
+  function: string;
+  point: [number, number];
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+  showTaylor?: boolean;
+  showContours?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export interface LagrangeNode extends MathMDNodeBase {
+  type: "lagrange";
+  objective: string;
+  constraint: string;
+  constraintValue: number;
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+  showSurface?: boolean;
+  showGradients?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export type DoubleIntegralRegionType = "rect" | "type1" | "polar";
+
+export interface DoubleIntegral3DNode extends MathMDNodeBase {
+  type: "doubleintegral3d";
+  function: string;
+  regionType?: DoubleIntegralRegionType;
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+  yLower?: string;
+  yUpper?: string;
+  rDomain?: [number, number];
+  thetaDomain?: [number, number];
+  nx?: number;
+  ny?: number;
+  showSurface?: boolean;
+  showPrisms?: boolean;
+  showBase?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export interface Jacobian2DNode extends MathMDNodeBase {
+  type: "jacobian2d";
+  xExpr: string;
+  yExpr: string;
+  uDomain: [number, number];
+  vDomain: [number, number];
+  point?: [number, number];
+  gridLines?: number;
+  showSourceGrid?: boolean;
+  showJacobianCell?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export interface LineIntegralNode extends MathMDNodeBase {
+  type: "lineintegral";
+  fieldP: string;
+  fieldQ: string;
+  scalarExpr?: string;
+  xExpr: string;
+  yExpr: string;
+  tDomain: [number, number];
+  closed?: boolean;
+  showField?: boolean;
+  showCurlMap?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export interface ParametricSurfaceNode extends MathMDNodeBase {
+  type: "parametricsurface";
+  xExpr: string;
+  yExpr: string;
+  zExpr: string;
+  uDomain: [number, number];
+  vDomain: [number, number];
+  point?: [number, number];
+  field?: [string, string, string];
+  orientation?: "positive" | "negative";
+  showGridCurves?: boolean;
+  showNormal?: boolean;
+  showField?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
+}
+
+export type VectorTheoremKind = "stokes" | "gauss";
+export type VectorTheoremShape = "hemisphere" | "paraboloid" | "sphere" | "box" | "cylinder";
+
+export interface VectorTheorem3DNode extends MathMDNodeBase {
+  type: "vectortheorem3d";
+  theorem: VectorTheoremKind;
+  shape?: VectorTheoremShape;
+  radius?: number;
+  height?: number;
+  field: [string, string, string];
+  showField?: boolean;
+  showNormals?: boolean;
+  showBoundary?: boolean;
+  showSteps?: boolean;
+  showInfo?: boolean;
+  color?: string;
 }
 
 // TextNode preserved for legacy consumers
@@ -808,7 +1070,7 @@ export interface TextNode extends MathMDNodeBase {
   content: string;
 }
 
-// The 24 recognized MathMD visualization nodes (15 original + 8 new scene contracts + 1 cross product)
+// Recognized MathMD visualization nodes
 export type MathMDNode =
   | Plot2DNode
   | Surface3DNode
@@ -838,6 +1100,7 @@ export type MathMDNode =
   | DataChartNode
   | StatisticsNode
   | Parametric2DNode
+  | Polar2DNode
   | Flow2DNode
   | CalculusVizNode
   | CrossProductNode
@@ -849,7 +1112,17 @@ export type MathMDNode =
   | PointPlaneDistanceNode
   | PointLineDistanceNode
   | LinesDistanceNode
-  | ConicNode;
+  | ConicNode
+  | Quadric3DNode
+  | Coord3DNode
+  | Limit2DNode
+  | Hessian3DNode
+  | LagrangeNode
+  | DoubleIntegral3DNode
+  | Jacobian2DNode
+  | LineIntegralNode
+  | ParametricSurfaceNode
+  | VectorTheorem3DNode;
 
 // --- Deterministic & Unicode-Safe ID Helper ---
 
@@ -969,6 +1242,7 @@ export const plot2dSchema = mathmdNodeBaseSchema.extend({
   grid: z.boolean().optional(),
   axes: z.boolean().optional(),
   interactive: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   label: z.string().optional(),
   color: z.string().optional(),
 });
@@ -1000,6 +1274,7 @@ const vectorStudyOptionsSchema = {
   factor: vectorFactorSchema.optional(),
   secondFactor: vectorFactorSchema.optional(),
   showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
 };
 
 export const vector2dSchema = mathmdNodeBaseSchema.extend({
@@ -1049,6 +1324,7 @@ export const vectorfield2dSchema = mathmdNodeBaseSchema.extend({
   xDomain: domainSchema,
   yDomain: domainSchema,
   density: z.number().int().min(2).max(50).optional(),
+  showInfo: z.boolean().optional(),
   color: z.string().optional(),
 });
 
@@ -1056,8 +1332,13 @@ export const gradientSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("gradient"),
   function: z.string().min(1, "Function must be a non-empty string"),
   point: z.tuple([z.number().finite(), z.number().finite()]),
+  direction: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+  xDomain: domainSchema.optional(),
+  yDomain: domainSchema.optional(),
   showSurface: z.boolean().optional(),
   showLevelCurves: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   color: z.string().optional(),
 });
 
@@ -1065,6 +1346,11 @@ export const tangentplaneSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("tangentplane"),
   function: z.string().min(1, "Function must be a non-empty string"),
   point: z.tuple([z.number().finite(), z.number().finite()]),
+  xDomain: domainSchema.optional(),
+  yDomain: domainSchema.optional(),
+  showNormal: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   color: z.string().optional(),
 });
 
@@ -1112,6 +1398,8 @@ export const point2dSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("point2d"),
   x: z.number().finite(),
   y: z.number().finite(),
+  showProjections: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   label: z.string().optional(),
   color: z.string().optional(),
 });
@@ -1121,6 +1409,8 @@ export const point3dSchema = mathmdNodeBaseSchema.extend({
   x: z.number().finite(),
   y: z.number().finite(),
   z: z.number().finite(),
+  showProjections: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   label: z.string().optional(),
   color: z.string().optional(),
 });
@@ -1147,6 +1437,7 @@ export const geometrySchema = mathmdNodeBaseSchema.extend({
 
 export const contourSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("contour"),
+  paramControls: graphParameterControlsSchema.optional(),
   function: z.string().min(1, "Function must be a non-empty string"),
   xDomain: domainSchema,
   yDomain: domainSchema,
@@ -1154,6 +1445,9 @@ export const contourSchema = mathmdNodeBaseSchema.extend({
     z.number().int().positive(),
     z.array(z.number().finite()),
   ]).optional(),
+  grid: z.boolean().optional(),
+  showLabels: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   color: z.string().optional(),
 });
 
@@ -1228,6 +1522,7 @@ export const fieldSchema = mathmdNodeBaseSchema.extend({
   yDomain: domainSchema,
   zDomain: domainSchema.optional(),
   density: z.number().int().min(2).max(50).optional(),
+  showInfo: z.boolean().optional(),
   color: z.string().optional(),
   timelineRef: z.string().optional(),
   integrationMethod: z.enum(["euler", "rk4", "adaptive"]).optional(),
@@ -1321,6 +1616,7 @@ export const flow2dSchema = mathmdNodeBaseSchema.extend({
   color: z.string().max(64).optional(),
   showVectors: z.boolean().optional(),
   showParticles: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
 });
 
 export const parametric2dSchema = mathmdNodeBaseSchema.extend({
@@ -1340,6 +1636,24 @@ export const parametric2dSchema = mathmdNodeBaseSchema.extend({
   showAcceleration: z.boolean().optional(),
   showTangent: z.boolean().optional(),
   showNormal: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+});
+
+export const polar2dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("polar2d"),
+  paramControls: graphParameterControlsSchema.optional(),
+  r: z.string().min(1, "Polar equation r(theta) must be a non-empty string"),
+  thetaDomain: domainSchema,
+  samples: z.number().int().min(2).max(600).optional(),
+  timelineRef: z.string().optional(),
+  color: z.string().max(64).optional(),
+  polarGrid: z.boolean().optional(),
+  showRadiusVector: z.boolean().optional(),
+  showTangent: z.boolean().optional(),
+  animated: z.boolean().optional(),
+  showTrail: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  label: z.string().optional(),
 });
 
 export const functionTableSchema = mathmdNodeBaseSchema.extend({
@@ -1383,6 +1697,7 @@ export const calculusVizSchema = mathmdNodeBaseSchema.extend({
   domain: domainSchema,
   partitions: z.union([z.number().int().min(1).max(500),
     z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,31}$/)]).optional(),
+  riemannMethod: z.enum(["left", "right", "midpoint"]).optional(),
   upperBound: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,31}$/).optional(),
   color: z.string().regex(/^#[\da-f]{6}$/i).optional(),
   f: z.string().min(1).max(1024).optional(),
@@ -1400,6 +1715,7 @@ export const calculusVizSchema = mathmdNodeBaseSchema.extend({
   axisOffset: z.number().finite().optional(),
   method: z.enum(["disks", "washers", "shells"]).optional(),
   samples: z.number().int().min(30).max(300).optional(),
+  showInfo: z.boolean().optional(),
 });
 
 function validateCalculusViz(
@@ -1448,6 +1764,7 @@ export const crossProductSchema = mathmdNodeBaseSchema.extend({
   showTriangle: z.boolean().optional(),
   showVolume: z.boolean().optional(),
   showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   reverseOrder: z.boolean().optional(),
   showDeterminant: z.boolean().optional(),
   showRightHand: z.boolean().optional(),
@@ -1481,6 +1798,8 @@ export const line3dNodeSchema = mathmdNodeBaseSchema.extend({
   showPoint: z.boolean().optional(),
   showDirection: z.boolean().optional(),
   showSegment: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   segmentT: z.tuple([z.number().finite(), z.number().finite()]).optional(),
   color: z.string().optional(),
   colorPoint: z.string().optional(),
@@ -1529,6 +1848,8 @@ export const plane3dNodeSchema = mathmdNodeBaseSchema.extend({
   showPoint: z.boolean().optional(),
   showNormal: z.boolean().optional(),
   showIntercepts: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   color: z.string().optional(),
   colorPoint: z.string().optional(),
   colorNormal: z.string().optional(),
@@ -1599,13 +1920,59 @@ export function validatePlane3D(data: any, ctx: z.RefinementCtx): void {
 
 export const plane3dSchema = plane3dNodeSchema.superRefine(validatePlane3D);
 
+export const line3dSubSpecSchema = z
+  .object({
+    point: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
+    direction: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
+    tDomain: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+  })
+  .superRefine(validateLine3D);
+
+export const plane3dSubSpecSchema = z
+  .object({
+    mode: z
+      .enum(["point-normal", "three-points", "point-vectors", "parametric", "general"])
+      .optional(),
+    point: z
+      .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+      .optional(),
+    normal: z
+      .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+      .optional(),
+    pointA: z
+      .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+      .optional(),
+    pointB: z
+      .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+      .optional(),
+    pointC: z
+      .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+      .optional(),
+    vectorU: z
+      .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+      .optional(),
+    vectorV: z
+      .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+      .optional(),
+    A: z.number().finite().optional(),
+    B: z.number().finite().optional(),
+    C: z.number().finite().optional(),
+    D: z.number().finite().optional(),
+    xDomain: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+    yDomain: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+  })
+  .superRefine(validatePlane3D);
+
 // Schema for AngleBetweenLines visualization node
 export const angleBetweenLinesSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("anglebetweenlines"),
-  line1: z.object({}).optional(),
-  line2: z.object({}).optional(),
+  line1: line3dSubSpecSchema,
+  line2: line3dSubSpecSchema,
   showArc: z.boolean().optional(),
   showProjection: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
   colorLine1: z.string().optional(),
   colorLine2: z.string().optional(),
   colorArc: z.string().optional(),
@@ -1617,10 +1984,14 @@ export const angleBetweenLinesSchema = mathmdNodeBaseSchema.extend({
 // Schema for AngleBetweenPlanes visualization node
 export const angleBetweenPlanesSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("anglebetweenplanes"),
-  plane1: z.object({}).optional(),
-  plane2: z.object({}).optional(),
+  plane1: plane3dSubSpecSchema,
+  plane2: plane3dSubSpecSchema,
   showDiedro: z.boolean().optional(),
   showNormals: z.boolean().optional(),
+  showIntersection: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
   colorPlane1: z.string().optional(),
   colorPlane2: z.string().optional(),
   colorNormal1: z.string().optional(),
@@ -1635,10 +2006,13 @@ export const angleBetweenPlanesSchema = mathmdNodeBaseSchema.extend({
 // Schema for LinePlaneAngle visualization node
 export const linePlaneAngleSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("lineplaneangle"),
-  line: z.object({}).optional(),
-  plane: z.object({}).optional(),
+  line: line3dSubSpecSchema,
+  plane: plane3dSubSpecSchema,
   showProjection: z.boolean().optional(),
   showPerpendicular: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
   colorLine: z.string().optional(),
   colorPlane: z.string().optional(),
   colorProjection: z.string().optional(),
@@ -1648,13 +2022,27 @@ export const linePlaneAngleSchema = mathmdNodeBaseSchema.extend({
   labelProjection: z.string().optional(),
 });
 
+export const point3dCoordsSpecSchema = z.union([
+  z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
+  z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    z: z.number().finite(),
+    label: z.string().optional(),
+    color: z.string().optional(),
+  }),
+]);
+
 // Schema for PointPlaneDistance visualization node
 export const pointPlaneDistanceSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("pointplanedistance"),
-  point: z.object({}).optional(),
-  plane: z.object({}).optional(),
+  point: point3dCoordsSpecSchema,
+  plane: plane3dSubSpecSchema,
   showPerpendicular: z.boolean().optional(),
   showFoot: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
   colorPoint: z.string().optional(),
   colorPlane: z.string().optional(),
   colorPerpendicular: z.string().optional(),
@@ -1666,10 +2054,13 @@ export const pointPlaneDistanceSchema = mathmdNodeBaseSchema.extend({
 // Schema for PointLineDistance visualization node
 export const pointLineDistanceSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("pointlinedistance"),
-  point: z.object({}).optional(),
-  line: z.object({}).optional(),
+  point: point3dCoordsSpecSchema,
+  line: line3dSubSpecSchema,
   showPerpendicular: z.boolean().optional(),
   showFoot: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
   colorPoint: z.string().optional(),
   colorLine: z.string().optional(),
   colorPerpendicular: z.string().optional(),
@@ -1679,13 +2070,15 @@ export const pointLineDistanceSchema = mathmdNodeBaseSchema.extend({
 });
 
 // Schema for LinesDistance visualization node
-// Schema for LinesDistance visualization node
 export const linesDistanceSchema = mathmdNodeBaseSchema.extend({
   type: z.literal("linesdistance"),
-  line1: z.object({}).optional(),
-  line2: z.object({}).optional(),
+  line1: line3dSubSpecSchema,
+  line2: line3dSubSpecSchema,
   showClosestPoints: z.boolean().optional(),
   showCommonPerpendicular: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
   colorLine1: z.string().optional(),
   colorLine2: z.string().optional(),
   colorPerpendicular: z.string().optional(),
@@ -1766,6 +2159,7 @@ export const conicBaseSchema = mathmdNodeBaseSchema.extend({
   viewCenter: z.tuple([z.number().finite(),z.number().finite()]).optional(),
   viewSpan: z.number().finite().positive().max(1e6).optional(),
   showEquation: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
   showInteractiveControls: z.boolean().optional(),
   radiusAngle: z.number().finite().min(-3600).max(3600).optional(),
   diameterAngle: z.number().finite().min(-3600).max(3600).optional(),
@@ -1972,6 +2366,167 @@ export function validateConic(data: any, ctx: z.RefinementCtx): void {
 
 export const conicSchema = conicBaseSchema.superRefine(validateConic);
 
+export const quadric3dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("quadric3d"),
+  preset: z.enum([
+    "ellipsoid",
+    "hyperboloid-one",
+    "hyperboloid-two",
+    "elliptic-cone",
+    "elliptic-paraboloid",
+    "hyperbolic-paraboloid",
+    "cylinder",
+  ]),
+  a: z.number().finite().positive().optional(),
+  b: z.number().finite().positive().optional(),
+  c: z.number().finite().positive().optional(),
+  center: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
+  traceAxis: z.enum(["x", "y", "z"]).optional(),
+  traceValue: z.number().finite().optional(),
+  showTracePlane: z.boolean().optional(),
+  showTraceCurve: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const coord3dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("coord3d"),
+  system: z.enum(["cylindrical", "spherical"]),
+  point: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
+  showSurfaces: z.boolean().optional(),
+  showBasis: z.boolean().optional(),
+  showProjections: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const limit2dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("limit2d"),
+  function: z.string().min(1, "Function must be a non-empty string"),
+  point: z.tuple([z.number().finite(), z.number().finite()]),
+  slopes: z.array(z.number().finite()).max(12).optional(),
+  parabolas: z.array(z.number().finite()).max(12).optional(),
+  radius: z.number().finite().positive().max(20).optional(),
+  showSurface: z.boolean().optional(),
+  showPaths: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const hessian3dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("hessian3d"),
+  function: z.string().min(1, "Function must be a non-empty string"),
+  point: z.tuple([z.number().finite(), z.number().finite()]),
+  xDomain: domainSchema.optional(),
+  yDomain: domainSchema.optional(),
+  showTaylor: z.boolean().optional(),
+  showContours: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const lagrangeSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("lagrange"),
+  objective: z.string().min(1, "Objective function must be a non-empty string"),
+  constraint: z.string().min(1, "Constraint expression must be a non-empty string"),
+  constraintValue: z.number().finite(),
+  xDomain: domainSchema.optional(),
+  yDomain: domainSchema.optional(),
+  showSurface: z.boolean().optional(),
+  showGradients: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const doubleIntegral3dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("doubleintegral3d"),
+  function: z.string().min(1, "Integrand function must be a non-empty string"),
+  regionType: z.enum(["rect", "type1", "polar"]).optional(),
+  xDomain: domainSchema.optional(),
+  yDomain: domainSchema.optional(),
+  yLower: z.string().min(1).optional(),
+  yUpper: z.string().min(1).optional(),
+  rDomain: domainSchema.optional(),
+  thetaDomain: domainSchema.optional(),
+  nx: z.number().int().min(2).max(24).optional(),
+  ny: z.number().int().min(2).max(24).optional(),
+  showSurface: z.boolean().optional(),
+  showPrisms: z.boolean().optional(),
+  showBase: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const jacobian2dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("jacobian2d"),
+  xExpr: z.string().min(1, "x(u, v) expression must be non-empty"),
+  yExpr: z.string().min(1, "y(u, v) expression must be non-empty"),
+  uDomain: domainSchema,
+  vDomain: domainSchema,
+  point: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+  gridLines: z.number().int().min(3).max(16).optional(),
+  showSourceGrid: z.boolean().optional(),
+  showJacobianCell: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const lineIntegralSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("lineintegral"),
+  fieldP: z.string().min(1, "Field component P(x, y) must be non-empty"),
+  fieldQ: z.string().min(1, "Field component Q(x, y) must be non-empty"),
+  scalarExpr: z.string().min(1).optional(),
+  xExpr: z.string().min(1, "Curve component x(t) must be non-empty"),
+  yExpr: z.string().min(1, "Curve component y(t) must be non-empty"),
+  tDomain: domainSchema,
+  closed: z.boolean().optional(),
+  showField: z.boolean().optional(),
+  showCurlMap: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const parametricSurfaceSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("parametricsurface"),
+  xExpr: z.string().min(1, "Surface component x(u, v) must be non-empty"),
+  yExpr: z.string().min(1, "Surface component y(u, v) must be non-empty"),
+  zExpr: z.string().min(1, "Surface component z(u, v) must be non-empty"),
+  uDomain: domainSchema,
+  vDomain: domainSchema,
+  point: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+  field: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)]).optional(),
+  orientation: z.enum(["positive", "negative"]).optional(),
+  showGridCurves: z.boolean().optional(),
+  showNormal: z.boolean().optional(),
+  showField: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
+export const vectorTheorem3dSchema = mathmdNodeBaseSchema.extend({
+  type: z.literal("vectortheorem3d"),
+  theorem: z.enum(["stokes", "gauss"]),
+  shape: z.enum(["hemisphere", "paraboloid", "sphere", "box", "cylinder"]).optional(),
+  radius: z.number().finite().positive().max(20).optional(),
+  height: z.number().finite().positive().max(20).optional(),
+  field: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)]),
+  showField: z.boolean().optional(),
+  showNormals: z.boolean().optional(),
+  showBoundary: z.boolean().optional(),
+  showSteps: z.boolean().optional(),
+  showInfo: z.boolean().optional(),
+  color: z.string().optional(),
+});
+
 // Discriminated union of all MathMD block schemas
 const mathmdNodeDiscriminatedUnion = z.discriminatedUnion("type", [
   plot2dSchema as any,
@@ -2002,6 +2557,7 @@ const mathmdNodeDiscriminatedUnion = z.discriminatedUnion("type", [
   dataChartSchema as any,
   statisticsSchema as any,
   parametric2dSchema as any,
+  polar2dSchema as any,
   flow2dSchema as any,
   calculusVizSchema as any,
   crossProductSchema as any,
@@ -2014,6 +2570,16 @@ const mathmdNodeDiscriminatedUnion = z.discriminatedUnion("type", [
   pointLineDistanceSchema as any,
   linesDistanceSchema as any,
   conicBaseSchema as any,
+  quadric3dSchema as any,
+  coord3dSchema as any,
+  limit2dSchema as any,
+  hessian3dSchema as any,
+  lagrangeSchema as any,
+  doubleIntegral3dSchema as any,
+  jacobian2dSchema as any,
+  lineIntegralSchema as any,
+  parametricSurfaceSchema as any,
+  vectorTheorem3dSchema as any,
 ]);
 
 export const mathmdNodeSchema = mathmdNodeDiscriminatedUnion.superRefine((node, context) => {

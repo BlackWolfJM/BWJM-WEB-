@@ -1,0 +1,28 @@
+/**
+ * BWJM Studio — Editor de código .bwjm adaptable a modo claro y modo oscuro.
+ */
+
+.bwjm-editor-panel {
+  background-color: var(--bg-app);
+  border-right: 1px solid var(--border);
+}
+
+.bwjm-panel-toolbar {
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.bwjm-panel-title,
+.bwjm-char-count {
+  color: var(--text-secondary);
+}
+
+.bwjm-code-textarea {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  caret-color: var(--primary-readable);
+}
+
+.bwjm-code-textarea::selection {
+  background-color: var(--primary-glow);
+}

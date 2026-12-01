@@ -1,4 +1,4 @@
-# Dependencies
+﻿# Dependencies
 node_modules/
 .pnpm-store/
 
@@ -10,7 +10,9 @@ artifacts/
 *.tsbuildinfo
 *.vsix
 
-# Multi-agent internal harness and orchestration
+# Exclude all Markdown documentation and internal agent/planning folders
+*.md
+docs/
 .agent/
 .agents/
 .ai/
@@ -18,58 +20,18 @@ artifacts/
 .hermes/
 .vscode/
 agency-agents/
-agency-agents-clone.txt
 plantilla-multiagente/
-skills-lock.json
 scripts/agents/
-
-# Internal tracking and agent reports
-AGENCY_*.md
-TASK-*.md
-CODEX_TASKS.md
-FOUNDATION_REPAIR_REPORT.md
-GRAPHIFY_INTEGRATION.md
-IMPLEMENTATION_SUMMARY.md
-PROGRESS_SUMMARY.md
-CAPACIDADES.md
-FLUJO_DE_TRABAJO.md
-AGENTS.md
-CLAUDE.md
-GEMINI.md
-AUDITORIA_*.md
-BWJM_200_*.md
-ESTADO_IMPLEMENTACION_*.md
-MEJORAS_BWJM.md
-REVISION_*.md
+BWJM_Kit_*/
 BWJM_Kit_*.zip
-BWJM_Todas_las_Tareas_*.md
-BWJM_200_*.md
-agency-agents-clone.txt
+skills-lock.json
+acl-recovery/
 
-# Local planning kits and prompts
-/PROMPT_*.md
-/BWJM_Kit_*/
-/BWJM_Kit_*.zip
-/BWJM_Todas_las_Tareas_*.md
-/docs/requirements/
-/docs/INVENTARIO_HERRAMIENTAS_*.md
-
-# Local planning kits and prompts
-/PROMPT_*.md
-/BWJM_Kit_*/
-/BWJM_Kit_*.zip
-/BWJM_Todas_las_Tareas_*.md
-/docs/requirements/
-
-# Environment and logs
+# Environment and OS files
 *.log
 .env
 .env.*
 !.env.example
 .eslintcache
-acl-recovery/
-
-# OS files
 .DS_Store
 Thumbs.db
-/estructura.txt

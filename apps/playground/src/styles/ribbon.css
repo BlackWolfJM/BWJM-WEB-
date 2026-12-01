@@ -1,0 +1,42 @@
+/**
+ * BWJM Studio — Cinta de herramientas (Ribbon) e iconografía adaptable (currentColor).
+ */
+
+.bwjm-ribbon-action svg {
+  color: currentColor;
+  flex-shrink: 0;
+}
+
+.bwjm-ribbon-action:hover svg,
+.bwjm-ribbon-action.active svg {
+  color: var(--primary-readable);
+}
+
+.bwjm-theme-toggle-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 84px;
+  min-height: 67px;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 650;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.bwjm-theme-toggle-btn svg {
+  color: var(--primary-readable);
+}
+
+.bwjm-theme-toggle-btn:hover {
+  background: var(--bg-elevated);
+  border-color: var(--primary-readable);
+}

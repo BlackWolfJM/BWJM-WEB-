@@ -7,7 +7,19 @@ const SVG_WIDTH = 600;
 const SVG_NODE_HEIGHT = 400;
 const SVG_PADDING = 36;
 
-type Supported2DNode = Extract<MathMDNode, { type: 'plot2d' | 'vector2d' | 'point2d' }>;
+type Supported2DNode = Extract<
+  MathMDNode,
+  {
+    type:
+      | 'plot2d'
+      | 'vector2d'
+      | 'point2d'
+      | 'conic'
+      | 'polar2d'
+      | 'parametric2d'
+      | 'calculusviz';
+  }
+>;
 type Surface3DNode = Extract<MathMDNode, { type: 'surface3d' }>;
 
 interface ProcessedPlot2D {
@@ -118,6 +130,93 @@ function renderPoint2D(node: Extract<Supported2DNode, { type: 'point2d' }>, core
   return `<circle cx="${formatNumber(scale.x(processed.x))}" cy="${formatNumber(scale.y(processed.y))}" r="5" fill="${color}"/>${label}`;
 }
 
+function renderConicFallback(node: Extract<Supported2DNode, { type: 'conic' }>, core: MathMDCore): string {
+  const processed = core.getNodeData(node.id) as {
+    conicScene?: {
+      curves: Array<{ points: Array<[number, number]>; color: string }>;
+      markers: Array<{ point: [number, number]; color: string; label: string }>;
+    };
+  };
+  const curves = processed.conicScene?.curves ?? [];
+  const allPoints = curves.flatMap((c) => c.points);
+  const scale = createScale(allPoints);
+  const polylines = curves
+    .map((c) => {
+      const coords = c.points
+        .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+        .map(([x, y]) => `${formatNumber(scale.x(x))},${formatNumber(scale.y(y))}`)
+        .join(' ');
+      return coords
+        ? `<polyline points="${coords}" fill="none" stroke="${safeColor(c.color, '#0284c7')}" stroke-width="2"/>`
+        : '';
+    })
+    .join('');
+  return polylines || '<text x="300" y="200" text-anchor="middle">No finite points</text>';
+}
+
+function renderSampledCurveFallback(
+  node: Extract<Supported2DNode, { type: 'polar2d' | 'parametric2d' | 'calculusviz' }>,
+  core: MathMDCore,
+): string {
+  const processed = core.getNodeData(node.id) as {
+    points?: ReadonlyArray<readonly [number, number]>;
+    curves?: ReadonlyArray<{ points: ReadonlyArray<readonly [number, number]>; color?: string }>;
+    polygons?: ReadonlyArray<{ points: ReadonlyArray<readonly [number, number]>; fill?: string }>;
+  };
+  if (node.type === 'calculusviz') {
+    const curves = processed.curves ?? [];
+    const polys = processed.polygons ?? [];
+    const allPts = [
+      ...curves.flatMap((c) => c.points),
+      ...polys.flatMap((p) => p.points),
+    ];
+    const scale = createScale(allPts);
+    const polyMarkup = polys
+      .map((p) => {
+        const pts = p.points
+          .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+          .map(([x, y]) => `${formatNumber(scale.x(x))},${formatNumber(scale.y(y))}`)
+          .join(' ');
+        return pts
+          ? `<polygon points="${pts}" fill="${safeColor(p.fill, '#0284c7')}" fill-opacity="0.25"/>`
+          : '';
+      })
+      .join('');
+    const curveMarkup = curves
+      .map((c) => {
+        const pts = c.points
+          .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+          .map(([x, y]) => `${formatNumber(scale.x(x))},${formatNumber(scale.y(y))}`)
+          .join(' ');
+        return pts
+          ? `<polyline points="${pts}" fill="none" stroke="${safeColor(c.color, '#0284c7')}" stroke-width="2"/>`
+          : '';
+      })
+      .join('');
+    return polyMarkup + curveMarkup;
+  }
+
+  const pts = (processed.points ?? []).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+  const scale = createScale(pts);
+  const coords = pts.map(([x, y]) => `${formatNumber(scale.x(x))},${formatNumber(scale.y(y))}`).join(' ');
+  const color = safeColor(node.color, '#0284c7');
+  return coords
+    ? `<polyline points="${coords}" fill="none" stroke="${color}" stroke-width="2"/>`
+    : '<text x="300" y="200" text-anchor="middle">No finite points</text>';
+}
+
+function isSupported2DNode(node: MathMDNode): node is Supported2DNode {
+  return (
+    node.type === 'plot2d' ||
+    node.type === 'vector2d' ||
+    node.type === 'point2d' ||
+    node.type === 'conic' ||
+    node.type === 'polar2d' ||
+    node.type === 'parametric2d' ||
+    (node.type === 'calculusviz' && node.mode !== 'revolution')
+  );
+}
+
 function render2DNode(node: Supported2DNode, core: MathMDCore): string {
   switch (node.type) {
     case 'plot2d':
@@ -126,15 +225,18 @@ function render2DNode(node: Supported2DNode, core: MathMDCore): string {
       return renderVector2D(node, core);
     case 'point2d':
       return renderPoint2D(node, core);
+    case 'conic':
+      return renderConicFallback(node, core);
+    case 'polar2d':
+    case 'parametric2d':
+    case 'calculusviz':
+      return renderSampledCurveFallback(node, core);
   }
 }
 
 function documentToSVG(document: MathMDDocument): string {
   const core = new MathMDCore(document);
-  const nodes = document.children.filter(
-    (node): node is Supported2DNode =>
-      node.type === 'plot2d' || node.type === 'vector2d' || node.type === 'point2d',
-  );
+  const nodes = document.children.filter(isSupported2DNode);
   const height = Math.max(nodes.length * SVG_NODE_HEIGHT, 1);
   const groups = nodes.map((node, index) => {
     const title = `${node.type}: ${node.id}`;
@@ -201,10 +303,7 @@ export function createGithubFallbackBundle(markdown: string, sourceName = 'docum
   }
 
   const assets: MathMDGeneratedAsset[] = [];
-  const twoDimensionalNodes = document.children.filter(
-    (node): node is Supported2DNode =>
-      node.type === 'plot2d' || node.type === 'vector2d' || node.type === 'point2d',
-  );
+  const twoDimensionalNodes = document.children.filter(isSupported2DNode);
   if (twoDimensionalNodes.length > 0) {
     assets.push({
       path: 'mathmd-2d.svg',

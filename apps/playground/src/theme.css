@@ -1550,20 +1550,25 @@ body {
 .bwjm-chart-modal .bwjm-tabs-bar {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.45rem;
+  gap: 0.4rem;
   min-width: 0;
-  margin-bottom: 0.4rem;
-  padding-bottom: 0.65rem;
+  max-height: 220px;
+  overflow-y: auto;
+  scrollbar-color: var(--border) var(--bg-card);
+  margin-bottom: 0.75rem;
+  padding: 0 0.25rem 0.65rem 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .bwjm-chart-modal .bwjm-tab-item {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: .5rem;
+  gap: .45rem;
   min-width: 0;
-  padding: 0.8rem 0.65rem;
-  line-height: 1.35;
+  padding: 0.52rem 0.6rem;
+  font-size: 0.82rem;
+  line-height: 1.3;
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow-wrap: anywhere;
@@ -2437,6 +2442,29 @@ body {
   padding-top: .75rem;
 }
 .bwjm-circle-general .bwjm-circle-detail-list dd { max-width: 75%; }
+.bwjm-hessian3d-report .bwjm-circle-detail-list > div,
+.bwjm-quadric3d-report .bwjm-circle-detail-list > div,
+.bwjm-coord3d-report .bwjm-circle-detail-list > div,
+.bwjm-doubleintegral3d-report .bwjm-circle-detail-list > div,
+.bwjm-jacobian2d-report .bwjm-circle-detail-list > div,
+.bwjm-lineintegral-report .bwjm-circle-detail-list > div,
+.bwjm-parametricsurface-report .bwjm-circle-detail-list > div,
+.bwjm-vectortheorem3d-report .bwjm-circle-detail-list > div {
+  flex-wrap: wrap;
+}
+.bwjm-hessian3d-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math),
+.bwjm-quadric3d-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math),
+.bwjm-coord3d-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math),
+.bwjm-doubleintegral3d-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math),
+.bwjm-jacobian2d-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math),
+.bwjm-lineintegral-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math),
+.bwjm-parametricsurface-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math),
+.bwjm-vectortheorem3d-report .bwjm-circle-detail-list dd:has(.bwjm-circle-math) {
+  flex: 1 1 100%;
+  max-width: 100%;
+  text-align: left;
+  padding-top: 0.2rem;
+}
 .bwjm-circle-math { white-space: nowrap; }
 .bwjm-circle-preview-report { min-width: 0; margin-top: .75rem; }
 @media (max-width: 680px) {

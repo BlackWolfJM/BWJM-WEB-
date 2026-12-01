@@ -1,0 +1,55 @@
+/**
+ * BWJM Studio — Variables de tema exclusivamente Claro y Oscuro.
+ * La hoja científica (.bwjm-sheet) mantiene siempre fondo blanco (#ffffff)
+ * e independencia cromática frente al tema de la interfaz.
+ */
+
+.bwjm-app-container.theme-dark {
+  --bg-app: #08090a;
+  --bg-surface: #0f1011;
+  --bg-panel: #141517;
+  --bg-card: #191b1f;
+  --bg-elevated: #22242a;
+  --border: #23252a;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-focus: #5e6ad2;
+  --text-main: #f7f8f8;
+  --text-secondary: #969ba3;
+  --text-muted: #8a8d93;
+  --primary: #5e6ad2;
+  --primary-hover: #7170ff;
+  --primary-readable: #7d86db;
+  --primary-glow: rgba(94, 106, 210, 0.25);
+  --on-primary: #ffffff;
+  --status-success-text: #10b981;
+  --status-error-text: #f44563;
+  /* Hoja científica aislada */
+  --bg-sheet: #ffffff;
+  --text-dark: #0f172a;
+  --border-sheet: #e2e8f0;
+}
+
+.bwjm-app-container.theme-light {
+  --bg-app: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-panel: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-elevated: #e2e8f0;
+  --border: #cbd5e1;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-focus: #2563eb;
+  --text-main: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-readable: #1d4ed8;
+  --primary-glow: rgba(37, 99, 235, 0.2);
+  --on-primary: #ffffff;
+  --status-success-text: #047857;
+  --status-error-text: #be123c;
+  /* Hoja científica aislada */
+  --bg-sheet: #ffffff;
+  --text-dark: #0f172a;
+  --border-sheet: #e2e8f0;
+}

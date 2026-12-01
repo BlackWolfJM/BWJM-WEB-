@@ -1,5 +1,27 @@
 import type { CrossProductNode } from "@mathmd/ast";
 import type { CrossProductDeterminant, CrossProductStudy, Vector3 } from "@mathmd/math";
+import { renderToString } from "katex";
+
+function renderCrossMath(tex: string): string {
+  try {
+    return renderToString(tex, {
+      displayMode: false,
+      throwOnError: false,
+      trust: false,
+    });
+  } catch {
+    return tex;
+  }
+}
+
+function fmtNum(n: number): string {
+  if (!Number.isFinite(n)) return "0";
+  return Object.is(n, -0) ? "0" : String(Number(n.toPrecision(6)));
+}
+
+function texVec(v: readonly number[]): string {
+  return "\\langle " + v.map(fmtNum).join(",\\; ") + " \\rangle";
+}
 
 export function createCrossProductDeterminant() {
   const element = document.createElement("section");
@@ -60,15 +82,14 @@ export function createCrossProductReport(
   onToggleOrder?: () => void,
 ) {
   const element = document.createElement("section");
-  element.className = "bwjm-calculus-report bwjm-cross-report";
+  element.className = "bwjm-curve-readout bwjm-circle-report bwjm-calculus-report bwjm-cross-report";
   element.setAttribute("aria-label", "Calculadora de producto cruz");
-  const result = document.createElement("strong");
-  result.setAttribute("aria-live", "polite");
-  const order = document.createElement("span");
-  order.className = "bwjm-cross-order";
-  const value = document.createElement("span");
-  value.className = "bwjm-cross-result";
-  result.append(order, " ", value);
+
+  // Header
+  const header = document.createElement("div");
+  header.className = "bwjm-circle-report-header";
+  const heading = document.createElement("h3");
+  heading.textContent = "Propiedades del producto vectorial";
 
   const orderIndicator = document.createElement("button");
   orderIndicator.type = "button";
@@ -80,6 +101,37 @@ export function createCrossProductReport(
   } else {
     orderIndicator.disabled = true;
   }
+  header.append(heading, orderIndicator);
+
+  // Main Equation & Area Banner
+  const mainEquation = document.createElement("div");
+  mainEquation.className = "bwjm-circle-main-equation bwjm-cross-main-equation";
+  const eyebrow = document.createElement("span");
+  eyebrow.className = "bwjm-circle-eyebrow";
+  eyebrow.textContent = "Ecuación y área";
+
+  const mathBox = document.createElement("div");
+  mathBox.className = "bwjm-circle-main-equation-math";
+
+  // Keep accessible .bwjm-cross-order and .bwjm-cross-result spans
+  const result = document.createElement("strong");
+  result.className = "bwjm-visually-hidden";
+  result.setAttribute("aria-live", "polite");
+  const order = document.createElement("span");
+  order.className = "bwjm-cross-order";
+  const value = document.createElement("span");
+  value.className = "bwjm-cross-result";
+  result.append(order, " ", value);
+
+  mainEquation.append(eyebrow, mathBox, result);
+
+  // 3-Column Highlights Boxes
+  const highlights = document.createElement("dl");
+  highlights.className = "bwjm-circle-highlights";
+
+  // 2-Column Structured Details
+  const detailsGridContainer = document.createElement("div");
+  detailsGridContainer.className = "bwjm-circle-details";
 
   const details = document.createElement("details");
   details.className = "bwjm-cross-steps";
@@ -87,13 +139,31 @@ export function createCrossProductReport(
   details.open = open;
   details.addEventListener("toggle", () => onToggle(details.open));
   const summary = document.createElement("summary");
-  summary.textContent = "Ver procedimiento";
+  summary.textContent = "Ver procedimiento paso a paso";
   const list = document.createElement("ol");
   const error = document.createElement("p");
   error.className = "bwjm-cross-error";
   error.hidden = true;
   details.append(summary, list);
-  element.append(result, orderIndicator, error, details);
+
+  element.append(header, mainEquation, highlights, detailsGridContainer, error, details);
+
+  function createMetricRow(labelText: string, htmlValue: string, isMath = false): HTMLElement {
+    const row = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.textContent = labelText;
+    const dd = document.createElement("dd");
+    if (isMath) {
+      const span = document.createElement("span");
+      span.className = "bwjm-circle-math";
+      span.innerHTML = renderCrossMath(htmlValue);
+      dd.appendChild(span);
+    } else {
+      dd.textContent = htmlValue;
+    }
+    row.append(dt, dd);
+    return row;
+  }
 
   function update(study: CrossProductStudy) {
     order.textContent = study.operation;
@@ -106,6 +176,83 @@ export function createCrossProductReport(
     error.hidden = study.scene.error === undefined;
     error.textContent = study.scene.error ?? "";
     element.classList.toggle("has-error", !error.hidden);
+
+    const uVec = study.u ?? [1, 0, 0];
+    const vVec = study.v ?? [0, 1, 0];
+    const nVec = study.scene.normal ?? [0, 0, 0];
+    const opTex = study.orientation.reversed
+      ? "\\mathbf{v} \\times \\mathbf{u}"
+      : "\\mathbf{u} \\times \\mathbf{v}";
+    const leftVec = study.orientation.reversed ? vVec : uVec;
+    const rightVec = study.orientation.reversed ? uVec : vVec;
+
+    const areaInfo = study.area;
+    const areaVal = fmtNum(study.scene.area ?? 0);
+    const thetaDeg = areaInfo && !areaInfo.isZero ? areaInfo.thetaDeg.toFixed(1) + "^\\circ" : "0^\\circ";
+    const eqTex = `${opTex} = ${texVec(leftVec)} \\times ${texVec(rightVec)} = ${texVec(nVec)}`;
+    const areaTex = `\\text{Área} = \\|${opTex}\\| = \\|\\mathbf{u}\\|\\cdot\\|\\mathbf{v}\\|\\cdot\\operatorname{sen}(\\theta) = ${areaVal}\\;(\\theta \\approx ${thetaDeg})`;
+
+    mathBox.innerHTML =
+      `<div class="bwjm-equation-stack">` +
+      `<div>${renderCrossMath(eqTex)}</div>` +
+      `<div class="bwjm-equation-sub">${renderCrossMath(areaTex)}</div>` +
+      `</div>`;
+
+    // Populate 3-column highlights
+    highlights.replaceChildren(
+      createMetricRow("Vector u", `\\mathbf{u} = ${texVec(uVec)}`, true),
+      createMetricRow("Vector v", `\\mathbf{v} = ${texVec(vVec)}`, true),
+      createMetricRow(`Resultado (${study.operation})`, `\\mathbf{n} = ${texVec(nVec)}`, true),
+    );
+
+    // Populate 2-column details
+    const areaSection = document.createElement("div");
+    areaSection.className = "bwjm-circle-section";
+    const areaH4 = document.createElement("h4");
+    areaH4.textContent = "Módulo y áreas geométricas";
+    const areaDl = document.createElement("dl");
+    areaDl.className = "bwjm-circle-detail-list";
+    const magU = fmtNum(Math.hypot(...uVec));
+    const magV = fmtNum(Math.hypot(...vVec));
+    const triVal = fmtNum(study.scene.triangleArea ?? (study.scene.area ?? 0) / 2);
+    areaDl.append(
+      createMetricRow("Normas de operandos", `\\|\\mathbf{u}\\| = ${magU},\\; \\|\\mathbf{v}\\| = ${magV}`, true),
+      createMetricRow("Área del paralelogramo", `\\|${opTex}\\| = ${areaVal}\\text{ u}^2`, true),
+      createMetricRow("Área del triángulo", `\\tfrac{1}{2}\\|${opTex}\\| = ${triVal}\\text{ u}^2`, true),
+      createMetricRow(
+        "Ángulo entre vectores (θ)",
+        areaInfo?.isZero
+          ? "Indefinido (vector nulo)"
+          : `${(areaInfo?.thetaDeg ?? 0).toFixed(2)}° (sen θ = ${(areaInfo?.sinTheta ?? 0).toFixed(4)})`,
+      ),
+    );
+    areaSection.append(areaH4, areaDl);
+
+    const orientSection = document.createElement("div");
+    orientSection.className = "bwjm-circle-section";
+    const orientH4 = document.createElement("h4");
+    orientH4.textContent = "Orientación y ortogonalidad";
+    const orientDl = document.createElement("dl");
+    orientDl.className = "bwjm-circle-detail-list";
+    const dotU = study.perpendicularity?.dotU ?? 0;
+    const dotV = study.perpendicularity?.dotV ?? 0;
+    orientDl.append(
+      createMetricRow("Ortogonalidad con u", `\\mathbf{u} \\cdot \\mathbf{n} = ${fmtNum(dotU)}`, true),
+      createMetricRow("Ortogonalidad con v", `\\mathbf{v} \\cdot \\mathbf{n} = ${fmtNum(dotV)}`, true),
+      createMetricRow(
+        "Regla de la mano derecha",
+        study.orientation.isDegenerate
+          ? "Colineales / dependientes (normal nula)"
+          : `Triedro ${study.orientation.order} (${study.orientation.handedness})`,
+      ),
+      createMetricRow(
+        "Anticonmutatividad",
+        `\\mathbf{v} \\times \\mathbf{u} = -(\\mathbf{u} \\times \\mathbf{v})`,
+        true,
+      ),
+    );
+    orientSection.append(orientH4, orientDl);
+    detailsGridContainer.replaceChildren(areaSection, orientSection);
     list.replaceChildren(...study.steps.map(step => {
       const item = document.createElement("li");
       const title = document.createElement("strong");

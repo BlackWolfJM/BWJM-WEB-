@@ -23,6 +23,7 @@ export function CircleComposer({onInsert,onClose}:Props) {
     showSecant:false,showTangent:false,showIntersections:false,showEquation:true,
     showInteractiveControls:true,
   });
+  const [showInfo,setShowInfo]=useState(true);
   const [angles,setAngles]=useState({
     radiusAngle:30,diameterAngle:0,chordStartAngle:40,chordEndAngle:135,
     secantStartAngle:210,secantEndAngle:300,tangentAngle:60,
@@ -55,7 +56,8 @@ export function CircleComposer({onInsert,onClose}:Props) {
   }
   const savedFlags=flags;
   const tangentPoint:[number,number]=[Number(tangentInput[0]),Number(tangentInput[1])];
-  const settings={...savedFlags,...angles,color,tangentMode,tangentPoint};
+  const settings={...savedFlags,...angles,color,tangentMode,tangentPoint,
+    ...(showInfo?{}:{showInfo:false})};
   const invalidAngles=Object.values(angles).some(v=>!Number.isFinite(v)||Math.abs(v)>3600);
   if(!error&&invalidAngles)error="Los ángulos deben ser finitos y estar entre −3600° y 3600°.";
   if(!error&&flags.showTangent&&tangentMode==="point"&&geometry){
@@ -189,6 +191,10 @@ export function CircleComposer({onInsert,onClose}:Props) {
         {toggle("showIntersections","Intersecciones con los ejes")}
         {toggle("showEquation","Mostrar ecuación")}
         {toggle("showInteractiveControls","Arrastrar centro y puntos en la gráfica")}
+        <label style={{display:"flex",alignItems:"center",gap:6}}>
+          <input type="checkbox" checked={showInfo} onChange={e=>setShowInfo(e.target.checked)}/>
+          Mostrar cuadro de datos matemáticos
+        </label>
       </div>
     </fieldset>
     {flags.showTangent&&<div className="bwjm-circle-tangent-input">
@@ -228,6 +234,7 @@ export function CircleComposer({onInsert,onClose}:Props) {
     </label>
     <div ref={previewRef} aria-label="Vista previa de la circunferencia" />
     <div ref={reportRef} className="bwjm-circle-preview-report"
+      style={showInfo?undefined:{display:"none"}}
       aria-label="Vista previa de las propiedades matemáticas" />
     {error&&<p className="bwjm-calculus-error" role="alert">{error}</p>}
     <details className="bwjm-chart-source"><summary>Ver código .bwjm</summary>

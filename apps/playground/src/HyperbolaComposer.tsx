@@ -36,6 +36,7 @@ export function HyperbolaComposer({onInsert,onClose}:Props){
     showTangent:false,showNormal:false,showIntersections:true,
     showParametric:true,showEquation:true,showInteractiveControls:true,
   });
+  const [showInfo,setShowInfo]=useState(true);
   const figureRef=useRef<HTMLDivElement|null>(null);
   const reportRef=useRef<HTMLDivElement|null>(null);
   let geometry:HyperbolaGeometry|undefined,error="";
@@ -67,7 +68,7 @@ export function HyperbolaComposer({onInsert,onClose}:Props){
     }
   }catch(cause){error=cause instanceof Error?cause.message:String(cause);}
   const options={...flags,color,tangentParameter:Number(tangentParameter),
-    hyperbolaBranch:branch};
+    hyperbolaBranch:branch,...(showInfo?{}:{showInfo:false})};
   useEffect(()=>{
     const figure=figureRef.current,report=reportRef.current;
     if(!figure||!report)return;
@@ -197,6 +198,11 @@ export function HyperbolaComposer({onInsert,onClose}:Props){
         {toggle("showParametric","Parametrización")}
         {toggle("showEquation","Ecuaciones")}
         {toggle("showInteractiveControls","Arrastrar elementos geométricos")}
+        <label className="bwjm-hyperbola-toggle">
+          <input type="checkbox" checked={showInfo}
+            onChange={event=>setShowInfo(event.target.checked)}/>
+          Mostrar cuadro de datos matemáticos
+        </label>
       </div>
     </fieldset>
     {(flags.showTangent||flags.showNormal)&&<div className="bwjm-modal-grid">
@@ -215,6 +221,7 @@ export function HyperbolaComposer({onInsert,onClose}:Props){
     </label>
     <div ref={figureRef} aria-label="Vista previa de la hipérbola"/>
     <div ref={reportRef} className="bwjm-hyperbola-preview-report"
+      style={showInfo?undefined:{display:"none"}}
       aria-label="Vista previa de propiedades de la hipérbola"/>
     {error&&<p role="alert" className="bwjm-calculus-error">{error}</p>}
     <details className="bwjm-chart-source">

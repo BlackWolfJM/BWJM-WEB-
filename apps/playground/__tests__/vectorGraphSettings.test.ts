@@ -433,4 +433,51 @@ describe("vector study personalized graph menu",()=>{
     expect(data.crossStudy.area.triangleArea).toBeCloseTo(Math.sqrt(61) / 2, 6);
     expect(data.crossStudy.area.triangleFormula).toContain("1/2 · ‖u × v‖");
   });
+
+  it("persists quadric3d traceAxis/traceValue and coord3d system cleanly", () => {
+    const qSrc = block("quadric3d", ["id: q1", "preset: hyperboloid-one", "a: 2", "b: 1.5", "c: 1.2", "traceAxis: z", "traceValue: 0.5"]);
+    const qDoc1 = parseMathMD(qSrc);
+    expect(qDoc1.diagnostics).toEqual([]);
+    const qUpdatedAxis = updateGraphOption(qSrc, qDoc1.children[0]!.range, "quadric3d", "traceAxis", "x");
+    const qDoc2 = parseMathMD(qUpdatedAxis);
+    expect(qDoc2.diagnostics).toEqual([]);
+    expect(qDoc2.children[0]).toMatchObject({ type: "quadric3d", traceAxis: "x" });
+
+    const qUpdatedVal = updateGraphOption(qUpdatedAxis, qDoc2.children[0]!.range, "quadric3d", "traceValue", 1.25);
+    const qDoc3 = parseMathMD(qUpdatedVal);
+    expect(qDoc3.diagnostics).toEqual([]);
+    expect(qDoc3.children[0]).toMatchObject({ type: "quadric3d", traceAxis: "x", traceValue: 1.25 });
+
+    const cSrc = block("coord3d", ["id: c1", "system: cylindrical", "point: [2, 2, 3]"]);
+    const cDoc1 = parseMathMD(cSrc);
+    expect(cDoc1.diagnostics).toEqual([]);
+    const cUpdated = updateGraphOption(cSrc, cDoc1.children[0]!.range, "coord3d", "system", "spherical");
+    const cDoc2 = parseMathMD(cUpdated);
+    expect(cDoc2.diagnostics).toEqual([]);
+    expect(cDoc2.children[0]).toMatchObject({ type: "coord3d", system: "spherical" });
+
+    const dSrc = block("doubleintegral3d", ["id: d1", 'function: "4 - x^2"', "regionType: rect", "xDomain: [0, 2]", "yDomain: [0, 2]", "nx: 6", "ny: 6"]);
+    const dDoc1 = parseMathMD(dSrc);
+    expect(dDoc1.diagnostics).toEqual([]);
+    const dUpdated = updateGraphOption(dSrc, dDoc1.children[0]!.range, "doubleintegral3d", "nx", 10);
+    const dDoc2 = parseMathMD(dUpdated);
+    expect(dDoc2.diagnostics).toEqual([]);
+    expect(dDoc2.children[0]).toMatchObject({ type: "doubleintegral3d", nx: 10 });
+
+    const psSrc = block("parametricsurface", ["id: ps1", 'xExpr: "u"', 'yExpr: "v"', 'zExpr: "u+v"', "uDomain: [0, 1]", "vDomain: [0, 1]", "orientation: positive"]);
+    const psDoc1 = parseMathMD(psSrc);
+    expect(psDoc1.diagnostics).toEqual([]);
+    const psUpdated = updateGraphOption(psSrc, psDoc1.children[0]!.range, "parametricsurface", "orientation", "negative");
+    const psDoc2 = parseMathMD(psUpdated);
+    expect(psDoc2.diagnostics).toEqual([]);
+    expect(psDoc2.children[0]).toMatchObject({ type: "parametricsurface", orientation: "negative" });
+
+    const vtSrc = block("vectortheorem3d", ["id: vt1", "theorem: gauss", "shape: sphere", "radius: 2", 'field: ["x", "y", "z"]']);
+    const vtDoc1 = parseMathMD(vtSrc);
+    expect(vtDoc1.diagnostics).toEqual([]);
+    const vtUpdated = updateGraphOption(vtSrc, vtDoc1.children[0]!.range, "vectortheorem3d", "shape", "cylinder");
+    const vtDoc2 = parseMathMD(vtUpdated);
+    expect(vtDoc2.diagnostics).toEqual([]);
+    expect(vtDoc2.children[0]).toMatchObject({ type: "vectortheorem3d", shape: "cylinder" });
+  });
 });

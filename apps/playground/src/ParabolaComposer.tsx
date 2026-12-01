@@ -33,6 +33,7 @@ export function ParabolaComposer({onInsert,onClose}:Props){
     showIntersections:true,showParametric:true,showEquation:true,
     showInteractiveControls:true,
   });
+  const [showInfo,setShowInfo]=useState(true);
   const figureRef=useRef<HTMLDivElement|null>(null);
   const reportRef=useRef<HTMLDivElement|null>(null);
   let geometry:ParabolaGeometry|undefined,error="";
@@ -61,7 +62,8 @@ export function ParabolaComposer({onInsert,onClose}:Props){
       geometry=parabolaFromGeneral(coefficientInput);
     }
   }catch(cause){error=cause instanceof Error?cause.message:String(cause);}
-  const options={...flags,color,tangentParameter:Number(tangentParameter)};
+  const options={...flags,color,tangentParameter:Number(tangentParameter),
+    ...(showInfo?{}:{showInfo:false})};
   useEffect(()=>{
     const figure=figureRef.current,report=reportRef.current;
     if(!figure||!report)return;
@@ -176,6 +178,11 @@ export function ParabolaComposer({onInsert,onClose}:Props){
         {toggle("showParametric","Ecuación paramétrica")}
         {toggle("showEquation","Ecuaciones canónica y general")}
         {toggle("showInteractiveControls","Arrastrar puntos de la parábola")}
+        <label className="bwjm-parabola-toggle">
+          <input type="checkbox" checked={showInfo}
+            onChange={event=>setShowInfo(event.target.checked)}/>
+          Mostrar cuadro de datos matemáticos
+        </label>
       </div>
     </fieldset>
     {(flags.showTangent||flags.showNormal)&&numeric("Parámetro de tangencia t",
@@ -186,6 +193,7 @@ export function ParabolaComposer({onInsert,onClose}:Props){
     </label>
     <div ref={figureRef} aria-label="Vista previa de la parábola"/>
     <div ref={reportRef} className="bwjm-parabola-preview-report"
+      style={showInfo?undefined:{display:"none"}}
       aria-label="Vista previa de las propiedades de la parábola"/>
     {error&&<p role="alert" className="bwjm-calculus-error">{error}</p>}
     <details className="bwjm-chart-source">

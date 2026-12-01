@@ -17,24 +17,31 @@ import type { HyperbolaInteraction } from "./hyperbolaDrag.js";
 
 type GraphOptionValue = boolean | number | string | readonly number[] | Record<string,number>;
 
-type SupportedBlock = "conic" | "curve3d" | "surface3d" | "parametric2d" | "vector2d" | "vector3d" |
-  "crossproduct" | "line3d" | "plane3d" | "plot2d" | "vectorfield2d" | "flow2d" | "datachart" | "calculusviz";
+type SupportedBlock = "conic" | "curve3d" | "surface3d" | "parametric2d" | "polar2d" | "contour" | "vector2d" | "vector3d" |
+  "crossproduct" | "line3d" | "plane3d" | "anglebetweenlines" | "anglebetweenplanes" | "lineplaneangle" |
+  "pointplanedistance" | "pointlinedistance" | "linesdistance" | "gradient" | "tangentplane" | "field" | "point2d" | "point3d" |
+  "quadric3d" | "coord3d" | "limit2d" | "hessian3d" | "lagrange" |
+  "doubleintegral3d" | "jacobian2d" | "lineintegral" | "parametricsurface" | "vectortheorem3d" |
+  "plot2d" | "vectorfield2d" | "flow2d" | "datachart" | "calculusviz";
 const colorBlocks = new Set<SupportedBlock>([
-  "conic", "plot2d", "surface3d", "curve3d", "parametric2d", "vectorfield2d", "flow2d", "datachart", "calculusviz",
+  "conic", "plot2d", "surface3d", "curve3d", "parametric2d", "polar2d", "contour", "vector2d", "vector3d", "vectorfield2d", "flow2d", "datachart", "calculusviz",
+  "line3d", "plane3d", "gradient", "tangentplane", "field", "point2d", "point3d",
+  "quadric3d", "coord3d", "limit2d", "hessian3d", "lagrange",
+  "doubleintegral3d", "jacobian2d", "lineintegral", "parametricsurface", "vectortheorem3d",
 ]);
 const crossProductOptions = new Set([
-  "showPlane", "showNormal", "showArea", "showTriangle", "showVolume", "showSteps",
+  "showPlane", "showNormal", "showArea", "showTriangle", "showVolume", "showSteps", "showInfo",
   "reverseOrder", "showDeterminant", "showRightHand",
   "showAnticommutative", "showDistributive", "showIdentities",
   "showCollapse", "collapseFactor", "collapseTarget",
   "showSignChallenge", "signChallengeMode", "signChallengeSeed",
 ]);
 const line3dOptions = new Set([
-  "showPoint", "showDirection", "showSegment", "segmentT", "tDomain",
+  "showPoint", "showDirection", "showSegment", "showSteps", "showInfo", "segmentT", "tDomain",
   "paramName", "color", "colorPoint", "colorDirection", "labelPoint", "labelDirection", "label",
 ]);
 const plane3dOptions = new Set([
-  "mode", "showPoint", "showNormal", "showIntercepts", "xDomain", "yDomain",
+  "mode", "showPoint", "showNormal", "showIntercepts", "showSteps", "showInfo", "xDomain", "yDomain",
   "color", "colorPoint", "colorNormal", "opacity", "labelPoint", "labelNormal", "labelU", "labelV", "label",
   // point-normal
   "point", "normal",
@@ -45,11 +52,26 @@ const plane3dOptions = new Set([
   // general
   "A", "B", "C", "D",
 ]);
+const angle3dOptions = new Set([
+  "showArc", "showProjection", "showDiedro", "showNormals", "showIntersection", "showPerpendicular",
+  "showFoot", "showClosestPoints", "showCommonPerpendicular",
+  "showSteps", "showInfo",
+  "colorLine1", "colorLine2", "colorArc",
+  "colorPlane1", "colorPlane2", "colorNormal1", "colorNormal2", "colorDiedro",
+  "colorLine", "colorPlane", "colorPoint", "colorProjection", "colorPerpendicular",
+]);
 const allowedBooleanSettings = new Set([
   "animated", "showInfo", "showLegend", "showTNB", "showVectors",
   "contours", "showTrail", "showVelocity", "showAcceleration",
   "showTangent", "showNormal", "followParticle", "showSteps", "showPlane", "showArea",
-  "grid", "showParticles",
+  "grid", "showParticles", "polarGrid", "showRadiusVector", "showLabels",
+  "showArc", "showProjection", "showDiedro", "showNormals", "showIntersection", "showPerpendicular",
+  "showFoot", "showClosestPoints", "showCommonPerpendicular",
+  "showSurface", "showLevelCurves", "showProjections",
+  "showTracePlane", "showTraceCurve", "showSurfaces", "showBasis",
+  "showPaths", "showTaylor", "showContours", "showGradients",
+  "showPrisms", "showBase", "showSourceGrid", "showJacobianCell",
+  "closed", "showField", "showCurlMap", "showGridCurves", "showBoundary",
 ]);
 
 /**
@@ -111,14 +133,48 @@ export function updateGraphOption(
 ): string {
   if ((colorBlocks.has(blockType) && key === "color") ||
     (blockType === "crossproduct" && (key === "colorU" || key === "colorPlane")) ||
+    (blockType === "anglebetweenlines" && (key === "colorLine1" || key === "colorLine2")) ||
+    (blockType === "anglebetweenplanes" && (key === "colorPlane1" || key === "colorPlane2")) ||
+    (blockType === "lineplaneangle" && (key === "colorLine" || key === "colorPlane")) ||
+    (blockType === "pointplanedistance" && (key === "colorPoint" || key === "colorPlane")) ||
+    (blockType === "pointlinedistance" && (key === "colorPoint" || key === "colorLine")) ||
+    (blockType === "linesdistance" && (key === "colorLine1" || key === "colorLine2")) ||
     (blockType === "surface3d" && key === "contourColor")) {
     if (typeof value !== "string" || !/^#[\da-f]{6}$/i.test(value)) return source;
     return updateGraphField(source, range, blockType, key, value);
   }
+  if (
+    blockType === "anglebetweenlines" ||
+    blockType === "anglebetweenplanes" ||
+    blockType === "lineplaneangle" ||
+    blockType === "pointplanedistance" ||
+    blockType === "pointlinedistance" ||
+    blockType === "linesdistance"
+  ) {
+    if (!angle3dOptions.has(key)) return source;
+    const updated = updateGraphField(source, range, blockType, key, value);
+    if (updated === source) return source;
+    const end = range.end.offset + updated.length - source.length;
+    const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
+    return node?.type === blockType ? updated : source;
+  }
+  if (blockType === "calculusviz" && (key === "partitions" || key === "riemannMethod")) {
+    const updated = updateGraphField(
+      source,
+      range,
+      blockType,
+      key,
+      key === "partitions" ? Number(value) : value,
+    );
+    if (updated === source) return source;
+    const end = range.end.offset + updated.length - source.length;
+    const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
+    return node?.type === "calculusviz" ? updated : source;
+  }
   if (blockType === "conic") {
     const allowed=new Set([
       "showCenter","showRadius","showDiameter","showChord","showSecant",
-      "showTangent","showIntersections","showEquation","showInteractiveControls",
+      "showTangent","showIntersections","showEquation","showInfo","showInteractiveControls",
       "showFocus","showVertices","showAxes","showDirectrices","showCoVertices","showLatusRectum",
       "showNormal","showParametric","showDirectrix","showAsymptotes","showRectangle",
     ]);
@@ -152,11 +208,68 @@ export function updateGraphOption(
     const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
     return node?.type === "plane3d" ? updated : source;
   }
+  if (blockType === "quadric3d" && (key === "traceAxis" || key === "traceValue")) {
+    if (key === "traceAxis" && value !== "x" && value !== "y" && value !== "z") return source;
+    if (key === "traceValue" && (typeof value !== "number" || !Number.isFinite(value))) return source;
+    const updated = updateGraphField(source, range, blockType, key, value);
+    if (updated === source) return source;
+    const end = range.end.offset + updated.length - source.length;
+    const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
+    return node?.type === "quadric3d" ? updated : source;
+  }
+  if (blockType === "coord3d" && key === "system") {
+    if (value !== "cylindrical" && value !== "spherical") return source;
+    const updated = updateGraphField(source, range, blockType, key, value);
+    if (updated === source) return source;
+    const end = range.end.offset + updated.length - source.length;
+    const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
+    return node?.type === "coord3d" ? updated : source;
+  }
+  if (blockType === "doubleintegral3d" && (key === "regionType" || key === "nx" || key === "ny")) {
+    if (key === "regionType" && value !== "rect" && value !== "type1" && value !== "polar") return source;
+    if ((key === "nx" || key === "ny") && (typeof value !== "number" || !Number.isInteger(value) || value < 2 || value > 24)) return source;
+    const updated = updateGraphField(source, range, blockType, key, value);
+    if (updated === source) return source;
+    const end = range.end.offset + updated.length - source.length;
+    const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
+    return node?.type === "doubleintegral3d" ? updated : source;
+  }
+  if (blockType === "parametricsurface" && key === "orientation") {
+    if (value !== "positive" && value !== "negative") return source;
+    const updated = updateGraphField(source, range, blockType, key, value);
+    if (updated === source) return source;
+    const end = range.end.offset + updated.length - source.length;
+    const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
+    return node?.type === "parametricsurface" ? updated : source;
+  }
+  if (blockType === "vectortheorem3d" && (key === "theorem" || key === "shape")) {
+    if (key === "theorem" && value !== "stokes" && value !== "gauss") return source;
+    if (key === "shape" && !["hemisphere", "paraboloid", "sphere", "box", "cylinder"].includes(String(value))) return source;
+    const updated = updateGraphField(source, range, blockType, key, value);
+    if (updated === source) return source;
+    const end = range.end.offset + updated.length - source.length;
+    const node = parseMathMD(updated.slice(range.start.offset, end)).children[0];
+    return node?.type === "vectortheorem3d" ? updated : source;
+  }
   if (typeof value !== "boolean" && typeof value !== "number") return source;
   if (!allowedBooleanSettings.has(key)) return source;
   if (key === "showPlane" || key === "showArea") return source;
   const vector = blockType === "vector2d" || blockType === "vector3d";
-  if ((vector && key !== "showSteps") || (!vector && key === "showSteps"))
+  const allowsSteps =
+    vector ||
+    blockType === "gradient" ||
+    blockType === "tangentplane" ||
+    blockType === "quadric3d" ||
+    blockType === "coord3d" ||
+    blockType === "limit2d" ||
+    blockType === "hessian3d" ||
+    blockType === "lagrange" ||
+    blockType === "doubleintegral3d" ||
+    blockType === "jacobian2d" ||
+    blockType === "lineintegral" ||
+    blockType === "parametricsurface" ||
+    blockType === "vectortheorem3d";
+  if ((vector && key !== "showSteps" && key !== "showInfo") || (!allowsSteps && key === "showSteps"))
     return source;
   return updateGraphField(source, range, blockType, key, value);
 }

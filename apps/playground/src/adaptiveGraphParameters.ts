@@ -4,11 +4,11 @@ import type {
 import { extractFreeParameters } from "@mathmd/math";
 
 export type ParameterizedGraph = Extract<MathMDNode, {
-  type: "plot2d" | "surface3d" | "curve3d" | "parametric2d" |
+  type: "plot2d" | "surface3d" | "curve3d" | "parametric2d" | "polar2d" | "contour" |
     "vectorfield2d" | "flow2d" | "calculusviz";
 }>;
 const TYPES: ReadonlySet<string> = new Set([
-  "plot2d","surface3d","curve3d","parametric2d","vectorfield2d","flow2d","calculusviz",
+  "plot2d","surface3d","curve3d","parametric2d","polar2d","contour","vectorfield2d","flow2d","calculusviz",
 ]);
 export function supportsAdaptiveParameters(node: MathMDNode): node is ParameterizedGraph {
   return TYPES.has(node.type);
@@ -18,8 +18,10 @@ export function graphExpressions(node: ParameterizedGraph): string[] {
   switch(node.type) {
     case "plot2d":
     case "surface3d": return [node.equation];
+    case "contour": return [node.function];
     case "curve3d": return [node.x,node.y,node.z];
     case "parametric2d": return [node.x,node.y];
+    case "polar2d": return [node.r.replace(/θ/g, "theta")];
     case "vectorfield2d":
     case "flow2d": return [...node.field];
     case "calculusviz": return [

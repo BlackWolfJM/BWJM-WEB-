@@ -15,6 +15,8 @@ export function supportsInlinePlayback(node: {
       return node.animated === true && /\bt\b/.test(node.equation ?? "");
     case "parametric2d":
       return node.animated !== false; // Old parametric documents were animated by default.
+    case "polar2d":
+      return node.animated === true;
     case "trajectory":
     case "particle":
     case "frame":

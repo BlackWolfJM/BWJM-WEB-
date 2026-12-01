@@ -5,6 +5,7 @@ import {
   buildGithubExport,
   createPreviewUpdate,
   isAutoPreviewDocument,
+  isPreviewEditMessage,
   isPreviewReadyMessage,
   isSupportedMathMDLanguage,
   type EditorDiagnostic,
@@ -61,7 +62,7 @@ function getWebviewHtml(extensionUri: vscode.Uri, webview: vscode.Webview, title
 <html lang="es">
   <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data: blob:; style-src ${webview.cspSource} 'unsafe-inline'; script-src ${webview.cspSource};">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data: blob:; font-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src ${webview.cspSource};">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="${styleUri}">
     <title>${title}</title>
@@ -73,6 +74,21 @@ function getWebviewHtml(extensionUri: vscode.Uri, webview: vscode.Webview, title
     <script src="${scriptUri}"></script>
   </body>
 </html>`;
+}
+
+async function applyDocumentEditFromPreview(
+  document: vscode.TextDocument,
+  nextSource: string,
+): Promise<void> {
+  const currentText = document.getText();
+  if (currentText === nextSource) return;
+  const fullRange = new vscode.Range(
+    document.positionAt(0),
+    document.positionAt(currentText.length),
+  );
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, fullRange, nextSource);
+  await vscode.workspace.applyEdit(edit);
 }
 
 class MathMDPreview implements vscode.Disposable {
@@ -108,7 +124,11 @@ class MathMDPreview implements vscode.Disposable {
       );
       this.panel.webview.html = getWebviewHtml(this.extensionUri, this.panel.webview, `MathMD: ${posix.basename(document.uri.path)}`);
       this.panel.webview.onDidReceiveMessage((message: unknown) => {
-        if (isPreviewReadyMessage(message)) this.sendUpdate();
+        if (isPreviewReadyMessage(message)) {
+          this.sendUpdate();
+        } else if (isPreviewEditMessage(message) && this.document) {
+          void applyDocumentEditFromPreview(this.document, message.source);
+        }
       });
       this.panel.onDidDispose(() => {
         this.panel = undefined;
@@ -188,6 +208,8 @@ export class BwjmCustomEditorProvider implements vscode.CustomTextEditorProvider
     webviewPanel.webview.onDidReceiveMessage((message: unknown) => {
       if (isPreviewReadyMessage(message)) {
         sendUpdate();
+      } else if (isPreviewEditMessage(message)) {
+        void applyDocumentEditFromPreview(document, message.source);
       }
     });
 

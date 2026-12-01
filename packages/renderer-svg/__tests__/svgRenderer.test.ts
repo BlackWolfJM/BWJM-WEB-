@@ -138,4 +138,31 @@ describe('SVGRenderer', () => {
       .filter((element) => element.tagName === 'line');
     expect(lines.length).toBeGreaterThan(0);
   });
+
+  it('applies custom plot2d stroke color without CSS override and toggles visible grid lines', () => {
+    const container = createMockElement('div');
+    const renderer = new SVGRenderer(container as unknown as HTMLElement, 720, 360);
+    renderer.render({
+      id: 'custom-plot',
+      range,
+      type: 'plot2d',
+      equation: 'sin(x)',
+      xDomain: [-5, 5],
+      points: [[-5, 0], [0, 1], [5, 0]],
+      color: '#e11d48',
+      grid: true,
+    } as never);
+
+    const svg = renderer.getElement() as unknown as MockElement;
+    const nodes = allDescendants(svg);
+    const styleNode = nodes.find((el) => el.tagName === 'style')!;
+    expect(styleNode.textContent).not.toMatch(/\.plot-line\s*\{[^}]*stroke:/);
+
+    const plotPath = nodes.find((el) => el.tagName === 'path' && el.attributes.class === 'plot-line')!;
+    expect(plotPath.attributes.stroke).toBe('#e11d48');
+
+    const gridLines = nodes.filter((el) => el.tagName === 'line' && el.attributes.class === 'grid');
+    expect(gridLines.length).toBe(22);
+    expect(gridLines[0].attributes.stroke).toBe('#cbd5e1');
+  });
 });

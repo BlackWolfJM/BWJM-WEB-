@@ -1,9 +1,14 @@
-import type { CrossProductNode, MathMDNode, Plane3DNode } from "@mathmd/ast";
+import type { CrossProductNode, MathMDNode, Plane3DNode, Plane3DSubSpec } from "@mathmd/ast";
 import {
-  angleBetweenLines, angleBetweenPlanes, computeCrossProductArea, computeCrossProductDistributivity,
-  computeCrossProductScene, computeKinematics, computeParallelepipedVolume, computePlaneFromPoints,
-  computePlaneFromVectors, identifyConicFromMode, isFiniteVector, linePlaneAngle, linesDistance,
+  angleBetweenLines, angleBetweenPlanes, compileExpression, computeCoord3DStudy,
+  computeCrossProductArea, computeCrossProductDistributivity, computeCrossProductScene,
+  computeHessian3DStudy, computeKinematics, computeLagrangeStudy, computeLimit2DStudy,
+  computeParallelepipedVolume, computePlaneFromPoints, computePlaneFromVectors,
+  computeQuadric3DStudy, evaluateExpression, identifyConicFromMode, isFiniteVector,
+  linePlaneAngle, linePlaneIntersection, linesDistance, planePlaneIntersection,
   pointLineDistance, pointPlaneDistance, sampleParametricTrajectory, sampleSurface,
+  computeDoubleIntegral3DStudy, computeJacobian2DStudy, computeLineIntegralStudy,
+  computeParametricSurfaceStudy, computeVectorTheorem3DStudy,
 } from "@mathmd/math";
 import type {
   AngleBetweenLinesInfo, CollapseStudy, ConicInfo, CrossProductScene, LinesDistanceInfo,
@@ -20,7 +25,88 @@ function getZ(pos: { x: number; y: number; z: number } | [number, number, number
   return Array.isArray(pos) ? pos[2] : pos.z;
 }
 
-function resolvePlane(node: Plane3DNode): { point: Vector3; normal: Vector3 } | { error: string } {
+function evalScalar2D(expr: string, x: number, y: number, scope: Record<string, number> = {}): number {
+  return evaluateExpression(compileExpression(expr), { ...scope, x, y });
+}
+
+function computeGrad2D(
+  expr: string,
+  x0: number,
+  y0: number,
+  h = 1e-5,
+  scope: Record<string, number> = {},
+): [number, number] {
+  const compiled = compileExpression(expr);
+  const fx =
+    (evaluateExpression(compiled, { ...scope, x: x0 + h, y: y0 }) -
+      evaluateExpression(compiled, { ...scope, x: x0 - h, y: y0 })) /
+    (2 * h);
+  const fy =
+    (evaluateExpression(compiled, { ...scope, x: x0, y: y0 + h }) -
+      evaluateExpression(compiled, { ...scope, x: x0, y: y0 - h })) /
+    (2 * h);
+  return [fx, fy];
+}
+
+function buildPlaneMeshCoords(
+  point: Vector3,
+  normal: Vector3,
+  xDomain: [number, number] = [-5, 5],
+  yDomain: [number, number] = [-5, 5],
+  samples = 15,
+): { meshX: number[][]; meshY: number[][]; meshZ: number[][] } {
+  const [px, py, pz] = point;
+  const [nx, ny, nz] = normal;
+  const [xMin, xMax] = xDomain;
+  const [yMin, yMax] = yDomain;
+  const meshX: number[][] = [];
+  const meshY: number[][] = [];
+  const meshZ: number[][] = [];
+
+  if (Math.abs(nz) > 1e-8) {
+    for (let i = 0; i <= samples; i++) {
+      const x = xMin + (i / samples) * (xMax - xMin);
+      const rowX: number[] = [];
+      const rowY: number[] = [];
+      const rowZ: number[] = [];
+      for (let j = 0; j <= samples; j++) {
+        const y = yMin + (j / samples) * (yMax - yMin);
+        const z = pz - (nx * (x - px) + ny * (y - py)) / nz;
+        rowX.push(x);
+        rowY.push(y);
+        rowZ.push(z);
+      }
+      meshX.push(rowX);
+      meshY.push(rowY);
+      meshZ.push(rowZ);
+    }
+    return { meshX, meshY, meshZ };
+  }
+
+  // Vertical plane (nz ≈ 0): parameterize with orthonormal basis e1, e2 ⊥ n
+  const magN = Math.hypot(nx, ny, nz) || 1;
+  const uN: Vector3 = [nx / magN, ny / magN, nz / magN];
+  const e1: Vector3 = [-uN[1], uN[0], 0];
+  const e2: Vector3 = [0, 0, 1];
+  for (let i = 0; i <= samples; i++) {
+    const u = xMin + (i / samples) * (xMax - xMin);
+    const rowX: number[] = [];
+    const rowY: number[] = [];
+    const rowZ: number[] = [];
+    for (let j = 0; j <= samples; j++) {
+      const v = yMin + (j / samples) * (yMax - yMin);
+      rowX.push(px + u * e1[0] + v * e2[0]);
+      rowY.push(py + u * e1[1] + v * e2[1]);
+      rowZ.push(pz + u * e1[2] + v * e2[2]);
+    }
+    meshX.push(rowX);
+    meshY.push(rowY);
+    meshZ.push(rowZ);
+  }
+  return { meshX, meshY, meshZ };
+}
+
+function resolvePlane(node: Plane3DNode | Plane3DSubSpec): { point: Vector3; normal: Vector3 } | { error: string } {
   const point: Vector3 = node.point ?? [0, 0, 0];
   const mode = node.mode ?? "point-normal";
 
@@ -90,6 +176,9 @@ type PlotlyRenderNode = (Exclude<MathMDNode, { type: "frame" }> | PlotlyFrameNod
   trend?: { slope: number; intercept: number; r2: number } | null;
   error?: string;
   crossScene?: CrossProductScene;
+  functionValue?: number;
+  gradient?: [number, number];
+  magnitude?: number;
 };
 
 /**
@@ -123,7 +212,18 @@ export class PlotlyRenderer {
         camera: { eye: { x: 1.5, y: 1.5, z: 1.5 } },
         aspectmode: "cube"
       },
-      margin: { l: 0, r: 0, b: 0, t: 30 }
+      legend: {
+        orientation: "h",
+        x: 0.5,
+        y: -0.02,
+        xanchor: "center",
+        yanchor: "top",
+        bgcolor: "rgba(255, 255, 255, 0.92)",
+        bordercolor: "#e2e8f0",
+        borderwidth: 1,
+        font: { size: 11, color: "#0f172a" }
+      },
+      margin: { l: 0, r: 0, b: 48, t: 30 }
     };
 
     this.config = {
@@ -148,6 +248,11 @@ export class PlotlyRenderer {
     // Reset state between renders (important when switching graphs and documents).
     this.layout.showlegend = false;
     this.layout.title = { text: "" };
+    if (this.layout.legend) {
+      this.layout.legend.y = -0.02;
+    }
+    delete this.layout.xaxis;
+    delete this.layout.yaxis;
 
     switch (node.type) {
       case "calculusviz":
@@ -234,6 +339,58 @@ export class PlotlyRenderer {
         this.renderLinesDistance(node);
         break;
 
+      case "gradient":
+        this.renderGradient(node);
+        break;
+
+      case "tangentplane":
+        this.renderTangentPlane(node);
+        break;
+
+      case "point3d":
+        this.renderPoint3D(node);
+        break;
+
+      case "quadric3d":
+        this.renderQuadric3D(node);
+        break;
+
+      case "coord3d":
+        this.renderCoord3D(node);
+        break;
+
+      case "limit2d":
+        this.renderLimit2D(node);
+        break;
+
+      case "hessian3d":
+        this.renderHessian3D(node);
+        break;
+
+      case "lagrange":
+        this.renderLagrange(node);
+        break;
+
+      case "doubleintegral3d":
+        this.renderDoubleIntegral3D(node);
+        break;
+
+      case "jacobian2d":
+        this.renderJacobian2D(node);
+        break;
+
+      case "lineintegral":
+        this.renderLineIntegral(node);
+        break;
+
+      case "parametricsurface":
+        this.renderParametricSurface(node);
+        break;
+
+      case "vectortheorem3d":
+        this.renderVectorTheorem3D(node);
+        break;
+
       case "conic":
         this.renderConic(node);
         break;
@@ -241,6 +398,19 @@ export class PlotlyRenderer {
       default:
         this.renderError(`Unsupported 3D node type: ${node.type}`);
         break;
+    }
+
+    const is2DPlot = node.type === "jacobian2d" || node.type === "lineintegral";
+    if (is2DPlot && this.layout.legend) {
+      // Place 2D horizontal legend below the X-axis ticks and axis title so it never overlaps them
+      this.layout.legend.y = -0.22;
+    }
+
+    if ((node as any).hidePlotTitle) {
+      this.layout.title = { text: "" };
+      this.layout.margin = is2DPlot
+        ? { l: 52, r: 16, b: this.layout.showlegend ? 96 : 44, t: 8 }
+        : { l: 0, r: 0, b: this.layout.showlegend ? 56 : 0, t: 8 };
     }
 
     void this.updatePlot();
@@ -454,10 +624,14 @@ export class PlotlyRenderer {
     const extent = Math.max(1,...[0,1,2].map(i=>
       Math.max(...all.map(p=>p[i]))-Math.min(...all.map(p=>p[i]))));
     const palette:Record<string,string> = {
-      primary: "#2563eb", secondary: "#d97706", result: "#059669", guide: "#64748b"
+      primary: node.color && /^#[\da-f]{6}$/i.test(node.color) ? node.color : "#2563eb",
+      secondary: "#d97706", result: "#059669", guide: "#64748b"
     };
     const traces:any[]=[];
     for (const vector of arrows) {
+      const d=vector.end.map((x,i)=>x-vector.start[i]);
+      const mag=Math.hypot(...d);
+      if (mag <= 1e-12 && vector.role === "guide") continue;
       const c=palette[vector.role]??"#2563eb";
       traces.push({
         type:"scatter3d",mode:"lines+markers",
@@ -469,8 +643,6 @@ export class PlotlyRenderer {
         marker:{color:c,size:3},
         name:vector.label
       });
-      const d=vector.end.map((x,i)=>x-vector.start[i]);
-      const mag=Math.hypot(...d);
       if (mag>1e-12 && !vector.dashed) {
         traces.push({
           type:"cone",x:[vector.end[0]],y:[vector.end[1]],z:[vector.end[2]],
@@ -483,7 +655,17 @@ export class PlotlyRenderer {
     }
     this.data=traces;
     this.layout.scene.aspectmode="data";
-    this.layout.title={text:node.study?.topic ?? (node.label??"Vector 3D"),x:0.5};
+    if ((node as any).hidePlotTitle) {
+      this.layout.title = { text: "" };
+      this.layout.margin = {
+        l: 0,
+        r: 0,
+        b: this.layout.showlegend ? 56 : 0,
+        t: 8,
+      };
+    } else {
+      this.layout.title={text:node.study?.topic ?? (node.label??"Vector 3D"),x:0.5};
+    }
     this.layout.showlegend=true;
     this.layout.uirevision=node.id;
   }
@@ -675,7 +857,6 @@ export class PlotlyRenderer {
     };
 
     this.data = traces;
-    void this.updatePlot();
   }
 
   /** Render Plane3D: supports multiple modes (point-normal, three-points, point-vectors, parametric, general). */
@@ -717,39 +898,13 @@ export class PlotlyRenderer {
     const traces: any[] = [];
 
     // Malla del plano (superficie)
-    const xSamples = 15;
-    const ySamples = 15;
-    const meshX: number[][] = [];
-    const meshY: number[][] = [];
-    const meshZ: number[][] = [];
-
-    for (let i = 0; i <= 15; i++) {
-      const x = xMin + (i / 15) * (xMax - xMin);
-      const rowX: number[] = [];
-      const rowY: number[] = [];
-      const rowZ: number[] = [];
-      for (let j = 0; j <= 15; j++) {
-        const y = yMin + (j / 15) * (yMax - yMin);
-        // Ecuación del plano: nx(x - px) + ny(y - py) + nz(z - pz) = 0
-        // => z = pz - (nx(x - px) + ny(y - py)) / nz   (si nz ≠ 0)
-        let z: number;
-        if (Math.abs(nz) > 1e-12) {
-          z = pz - (nx * (x - px) + ny * (y - py)) / nz;
-        } else if (Math.abs(ny) > 1e-12) {
-          // Plano vertical en y, resolver para y
-          z = pz;
-        } else {
-          // n = (nx, 0, 0) => plano x = px
-          z = pz;
-        }
-        rowX.push(x);
-        rowY.push(y);
-        rowZ.push(z);
-      }
-      meshX.push(rowX);
-      meshY.push(rowY);
-      meshZ.push(rowZ);
-    }
+    const { meshX, meshY, meshZ } = buildPlaneMeshCoords(
+      point,
+      normal,
+      [xMin, xMax],
+      [yMin, yMax],
+      15,
+    );
 
     traces.push({
       type: "surface",
@@ -826,7 +981,6 @@ export class PlotlyRenderer {
     };
 
     this.data = traces;
-    void this.updatePlot();
   }
 
   private renderAngleBetweenLines(node: Extract<PlotlyRenderNode, { type: "anglebetweenlines" }>): void {
@@ -950,23 +1104,38 @@ export class PlotlyRenderer {
     };
 
     this.data = traces;
-    void this.updatePlot();
   }
 
   private renderAngleBetweenPlanes(node: Extract<PlotlyRenderNode, { type: "anglebetweenplanes" }>): void {
     if (node.error) { this.renderError(node.error); return; }
-    const { plane1, plane2, showDiedro = true, showNormals = true,
-      colorPlane1 = "#6366f1", colorPlane2 = "#8b5cf6",
-      colorNormal1 = "#10b981", colorNormal2 = "#f59e0b",
+    const {
+      plane1,
+      plane2,
+      showDiedro = true,
+      showNormals = true,
+      showIntersection = true,
+      colorPlane1 = "#6366f1",
+      colorPlane2 = "#0ea5e9",
+      colorNormal1 = "#10b981",
+      colorNormal2 = "#f59e0b",
       colorDiedro = "#e11d48",
-      labelPlane1 = "Π₁", labelPlane2 = "Π₂",
-      labelNormal1 = "n₁", labelNormal2 = "n₂" } = node;
+      labelPlane1 = "Π₁",
+      labelPlane2 = "Π₂",
+      labelNormal1 = "n₁",
+      labelNormal2 = "n₂",
+    } = node;
 
-    const firstPlane = resolvePlane(plane1);
-    const secondPlane = resolvePlane(plane2);
+    const firstPlane = resolvePlane(plane1 as Plane3DNode);
+    const secondPlane = resolvePlane(plane2 as Plane3DNode);
     if ("error" in firstPlane) { this.renderError(firstPlane.error); return; }
     if ("error" in secondPlane) { this.renderError(secondPlane.error); return; }
     const info = angleBetweenPlanes(firstPlane.normal, secondPlane.normal);
+    const inter = planePlaneIntersection(
+      firstPlane.point,
+      firstPlane.normal,
+      secondPlane.point,
+      secondPlane.normal,
+    );
 
     this.layout.scene.aspectmode = "data";
     this.layout.uirevision = node.id;
@@ -974,41 +1143,178 @@ export class PlotlyRenderer {
 
     const traces: any[] = [];
 
-    // Renderizar plano 1
-    this.data = traces;
-    const plane1Traces = this.renderPlane3D({ ...plane1, type: "plane3d" } as any);
-    // This is a simplified version - in practice we'd extract the traces
-    // For now, render both planes using the existing logic but with different colors
+    const mesh1 = buildPlaneMeshCoords(
+      firstPlane.point,
+      firstPlane.normal,
+      plane1.xDomain ?? [-5, 5],
+      plane1.yDomain ?? [-5, 5],
+      12,
+    );
+    traces.push({
+      type: "surface",
+      x: mesh1.meshX,
+      y: mesh1.meshY,
+      z: mesh1.meshZ,
+      colorscale: [[0, colorPlane1], [1, colorPlane1]],
+      showscale: false,
+      opacity: 0.32,
+      name: labelPlane1,
+      showlegend: true,
+    });
 
-    // Placeholder - simplified implementation
-    this.data = [{
-      type: "scatter3d", mode: "text",
-      x: [0], y: [0], z: [1],
-      text: [`Ángulo entre planos: ${info.acuteAngleDeg.toFixed(1)}° (agudo)`],
-      textposition: "middle center",
-      showlegend: false,
-    }];
+    const mesh2 = buildPlaneMeshCoords(
+      secondPlane.point,
+      secondPlane.normal,
+      plane2.xDomain ?? [-5, 5],
+      plane2.yDomain ?? [-5, 5],
+      12,
+    );
+    traces.push({
+      type: "surface",
+      x: mesh2.meshX,
+      y: mesh2.meshY,
+      z: mesh2.meshZ,
+      colorscale: [[0, colorPlane2], [1, colorPlane2]],
+      showscale: false,
+      opacity: 0.32,
+      name: labelPlane2,
+      showlegend: true,
+    });
+
+    const anchor: Vector3 =
+      inter.type === "line" && inter.linePoint ? inter.linePoint : firstPlane.point;
+
+    if (showNormals) {
+      const addNormalTrace = (p: Vector3, n: Vector3, col: string, lbl: string) => {
+        const extent = Math.max(Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])) || 1;
+        traces.push({
+          type: "scatter3d",
+          mode: "lines+markers+text",
+          x: [p[0], p[0] + n[0]],
+          y: [p[1], p[1] + n[1]],
+          z: [p[2], p[2] + n[2]],
+          text: ["", lbl],
+          textposition: "top center",
+          line: { color: col, width: 5 },
+          marker: { color: col, size: 3 },
+          name: `${lbl} = (${n.map((v) => v.toFixed(2)).join(", ")})`,
+        });
+        traces.push({
+          type: "cone",
+          x: [p[0] + n[0]],
+          y: [p[1] + n[1]],
+          z: [p[2] + n[2]],
+          u: [n[0] / extent],
+          v: [n[1] / extent],
+          w: [n[2] / extent],
+          anchor: "tip",
+          sizemode: "absolute",
+          sizeref: extent * 0.17,
+          colorscale: [[0, col], [1, col]],
+          showscale: false,
+          showlegend: false,
+          hoverinfo: "skip",
+        });
+      };
+      addNormalTrace(anchor, firstPlane.normal, colorNormal1, labelNormal1);
+      addNormalTrace(anchor, secondPlane.normal, colorNormal2, labelNormal2);
+    }
+
+    if (showIntersection && inter.type === "line" && inter.linePoint && inter.lineDirection) {
+      const [ix, iy, iz] = inter.linePoint;
+      const [dx, dy, dz] = inter.lineDirection;
+      const magD = Math.hypot(dx, dy, dz) || 1;
+      const ux = dx / magD;
+      const uy = dy / magD;
+      const uz = dz / magD;
+      traces.push({
+        type: "scatter3d",
+        mode: "lines",
+        x: [ix - 4 * ux, ix + 4 * ux],
+        y: [iy - 4 * uy, iy + 4 * uy],
+        z: [iz - 4 * uz, iz + 4 * uz],
+        line: { color: "#0f172a", width: 6, dash: "dash" },
+        name: "Intersección Π₁ ∩ Π₂",
+        showlegend: true,
+      });
+    }
+
+    if (showDiedro && info.angleRad > 1e-8 && info.angleRad < Math.PI - 1e-8) {
+      const n1 = firstPlane.normal;
+      const n2 = secondPlane.normal;
+      const m1 = Math.hypot(...n1) || 1;
+      const m2 = Math.hypot(...n2) || 1;
+      const u1: Vector3 = [n1[0] / m1, n1[1] / m1, n1[2] / m1];
+      const u2: Vector3 = [n2[0] / m2, n2[1] / m2, n2[2] / m2];
+      const dot = Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2]));
+      const theta = Math.acos(dot);
+      const orthoRaw: Vector3 = [
+        u2[0] - dot * u1[0],
+        u2[1] - dot * u1[1],
+        u2[2] - dot * u1[2],
+      ];
+      const orthoMag = Math.hypot(...orthoRaw);
+      if (orthoMag > 1e-8) {
+        const e2: Vector3 = [
+          orthoRaw[0] / orthoMag,
+          orthoRaw[1] / orthoMag,
+          orthoRaw[2] / orthoMag,
+        ];
+        const radius = 1.4;
+        const arcX: number[] = [];
+        const arcY: number[] = [];
+        const arcZ: number[] = [];
+        for (let step = 0; step <= 24; step++) {
+          const ang = (theta * step) / 24;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          arcX.push(anchor[0] + radius * (ca * u1[0] + sa * e2[0]));
+          arcY.push(anchor[1] + radius * (ca * u1[1] + sa * e2[1]));
+          arcZ.push(anchor[2] + radius * (ca * u1[2] + sa * e2[2]));
+        }
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: arcX,
+          y: arcY,
+          z: arcZ,
+          line: { color: colorDiedro, width: 6 },
+          name: `Ángulo diedro (${info.acuteAngleDeg.toFixed(1)}°)`,
+          showlegend: true,
+        });
+      }
+    }
 
     this.layout.title = {
       text: `Ángulo entre planos<br>Ángulo agudo: ${info.acuteAngleDeg.toFixed(1)}° | Entre normales: ${info.angleDeg.toFixed(1)}°`,
       x: 0.5,
     };
-    void this.updatePlot();
+    this.data = traces;
   }
 
   private renderLinePlaneAngle(node: Extract<PlotlyRenderNode, { type: "lineplaneangle" }>): void {
     if (node.error) { this.renderError(node.error); return; }
-    const { line, plane, showProjection = true, showPerpendicular = false,
-      colorLine = "#0284c7", colorPlane = "#6366f1",
-      colorProjection = "#10b981", colorPerpendicular = "#f59e0b",
-      labelLine = "L", labelPlane = "Π", labelProjection = "Proy" } = node;
+    const {
+      line,
+      plane,
+      showProjection = true,
+      showPerpendicular = true,
+      colorLine = "#0284c7",
+      colorPlane = "#6366f1",
+      colorProjection = "#10b981",
+      colorPerpendicular = "#f59e0b",
+      labelLine = "L",
+      labelPlane = "Π",
+      labelProjection = "Proyección",
+    } = node;
 
-    const geometry = resolvePlane(plane);
+    const geometry = resolvePlane(plane as Plane3DNode);
     if ("error" in geometry) { this.renderError(geometry.error); return; }
     const { point: planePoint, normal: planeNormal } = geometry;
     const linePoint = line.point;
     const lineDir = line.direction;
     const info = linePlaneAngle(lineDir, planeNormal);
+    const inter = linePlaneIntersection(linePoint, lineDir, planePoint, planeNormal);
 
     this.layout.scene.aspectmode = "data";
     this.layout.uirevision = node.id;
@@ -1016,10 +1322,263 @@ export class PlotlyRenderer {
 
     const traces: any[] = [];
 
-    // Recta
-    const [vx, vy, vz] = lineDir;
-    const tMin = line.tDomain?.[0] ?? -5;
-    const tMax = line.tDomain?.[1] ?? 5;
+    const tInter = inter.type === "point" && inter.parameter !== undefined ? inter.parameter : 0;
+    const tMin = line.tDomain?.[0] ?? Math.min(-5, tInter - 2);
+    const tMax = line.tDomain?.[1] ?? Math.max(5, tInter + 2);
+    const lineX: number[] = [];
+    const lineY: number[] = [];
+    const lineZ: number[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = tMin + (i / 20) * (tMax - tMin);
+      lineX.push(linePoint[0] + t * lineDir[0]);
+      lineY.push(linePoint[1] + t * lineDir[1]);
+      lineZ.push(linePoint[2] + t * lineDir[2]);
+    }
+    traces.push({
+      type: "scatter3d",
+      mode: "lines",
+      x: lineX,
+      y: lineY,
+      z: lineZ,
+      line: { color: colorLine, width: 5 },
+      name: labelLine,
+      showlegend: true,
+    });
+
+    const anchor: Vector3 =
+      inter.type === "point" && inter.intersectionPoint
+        ? inter.intersectionPoint
+        : planePoint;
+    const baseX = plane.xDomain ?? [-5, 5];
+    const baseY = plane.yDomain ?? [-5, 5];
+    const effXDomain: [number, number] = plane.xDomain ?? [
+      Math.min(baseX[0], anchor[0] - 2),
+      Math.max(baseX[1], anchor[0] + 2),
+    ];
+    const effYDomain: [number, number] = plane.yDomain ?? [
+      Math.min(baseY[0], anchor[1] - 2),
+      Math.max(baseY[1], anchor[1] + 2),
+    ];
+
+    const { meshX, meshY, meshZ } = buildPlaneMeshCoords(
+      planePoint,
+      planeNormal,
+      effXDomain,
+      effYDomain,
+      12,
+    );
+    traces.push({
+      type: "surface",
+      x: meshX,
+      y: meshY,
+      z: meshZ,
+      colorscale: [[0, colorPlane], [1, colorPlane]],
+      showscale: false,
+      opacity: 0.3,
+      name: labelPlane,
+      showlegend: true,
+    });
+
+    if (showProjection) {
+      const projX: number[] = [];
+      const projY: number[] = [];
+      const projZ: number[] = [];
+      const nMagSq =
+        planeNormal[0] ** 2 + planeNormal[1] ** 2 + planeNormal[2] ** 2 || 1;
+      for (let i = 0; i <= 20; i++) {
+        const t = tMin + (i / 20) * (tMax - tMin);
+        const px = linePoint[0] + t * lineDir[0];
+        const py = linePoint[1] + t * lineDir[1];
+        const pz = linePoint[2] + t * lineDir[2];
+        const w = [px - planePoint[0], py - planePoint[1], pz - planePoint[2]];
+        const nDotW =
+          planeNormal[0] * w[0] + planeNormal[1] * w[1] + planeNormal[2] * w[2];
+        projX.push(px - (nDotW / nMagSq) * planeNormal[0]);
+        projY.push(py - (nDotW / nMagSq) * planeNormal[1]);
+        projZ.push(pz - (nDotW / nMagSq) * planeNormal[2]);
+      }
+      traces.push({
+        type: "scatter3d",
+        mode: "lines",
+        x: projX,
+        y: projY,
+        z: projZ,
+        line: { color: colorProjection, width: 4, dash: "dash" },
+        name: labelProjection,
+        showlegend: true,
+      });
+    }
+
+    if (inter.type === "point" && inter.intersectionPoint) {
+      traces.push({
+        type: "scatter3d",
+        mode: "markers+text",
+        x: [anchor[0]],
+        y: [anchor[1]],
+        z: [anchor[2]],
+        text: ["I = L ∩ Π"],
+        textposition: "top center",
+        marker: { color: "#e11d48", size: 6 },
+        name: `Intersección (${anchor.map((v) => v.toFixed(2)).join(", ")})`,
+        showlegend: true,
+      });
+    }
+
+    if (showPerpendicular) {
+      const extent =
+        Math.max(
+          Math.abs(planeNormal[0]),
+          Math.abs(planeNormal[1]),
+          Math.abs(planeNormal[2]),
+        ) || 1;
+      traces.push({
+        type: "scatter3d",
+        mode: "lines+markers+text",
+        x: [anchor[0], anchor[0] + planeNormal[0]],
+        y: [anchor[1], anchor[1] + planeNormal[1]],
+        z: [anchor[2], anchor[2] + planeNormal[2]],
+        text: ["", "n"],
+        textposition: "top center",
+        line: { color: colorPerpendicular, width: 5 },
+        marker: { color: colorPerpendicular, size: 3 },
+        name: `Normal n = (${planeNormal.map((v) => v.toFixed(2)).join(", ")})`,
+        showlegend: true,
+      });
+      traces.push({
+        type: "cone",
+        x: [anchor[0] + planeNormal[0]],
+        y: [anchor[1] + planeNormal[1]],
+        z: [anchor[2] + planeNormal[2]],
+        u: [planeNormal[0] / extent],
+        v: [planeNormal[1] / extent],
+        w: [planeNormal[2] / extent],
+        anchor: "tip",
+        sizemode: "absolute",
+        sizeref: extent * 0.17,
+        colorscale: [[0, colorPerpendicular], [1, colorPerpendicular]],
+        showscale: false,
+        showlegend: false,
+        hoverinfo: "skip",
+      });
+    }
+
+    this.layout.title = {
+      text: `Ángulo recta-plano: ${info.angleDeg.toFixed(1)}°`,
+      x: 0.5,
+    };
+    this.data = traces;
+  }
+
+  private renderPointPlaneDistance(node: Extract<PlotlyRenderNode, { type: "pointplanedistance" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    const { point, plane, showPerpendicular = true, showFoot = true,
+      colorPoint = "#0284c7", colorPlane = node.color ?? "#6366f1", colorPerpendicular = "#f59e0b",
+      labelPoint = "P", labelPlane = "Π", labelFoot = "H" } = node;
+
+    const geometry = resolvePlane(plane);
+    if ("error" in geometry) { this.renderError(geometry.error); return; }
+    const pointCoords: Vector3 = [getX(point), getY(point), getZ(point)];
+    const info = pointPlaneDistance(pointCoords, geometry.point, geometry.normal);
+
+    this.layout.scene.aspectmode = "data";
+    this.layout.uirevision = node.id;
+    this.layout.showlegend = true;
+
+    const traces: any[] = [];
+
+    // Plano 3D: expandir dominio automáticamente para cubrir siempre el pie H de la perpendicular
+    const footPt = info.footOfPerpendicular ?? geometry.point;
+    const baseX = plane.xDomain ?? [-5, 5];
+    const baseY = plane.yDomain ?? [-5, 5];
+    const effXDomain: [number, number] = plane.xDomain ?? [
+      Math.min(baseX[0], footPt[0] - 2, geometry.point[0] - 2),
+      Math.max(baseX[1], footPt[0] + 2, geometry.point[0] + 2),
+    ];
+    const effYDomain: [number, number] = plane.yDomain ?? [
+      Math.min(baseY[0], footPt[1] - 2, geometry.point[1] - 2),
+      Math.max(baseY[1], footPt[1] + 2, geometry.point[1] + 2),
+    ];
+    const { meshX, meshY, meshZ } = buildPlaneMeshCoords(
+      geometry.point,
+      geometry.normal,
+      effXDomain,
+      effYDomain,
+      12,
+    );
+    traces.push({
+      type: "surface",
+      x: meshX,
+      y: meshY,
+      z: meshZ,
+      colorscale: [[0, colorPlane], [1, colorPlane]],
+      showscale: false,
+      opacity: 0.48,
+      name: labelPlane,
+      showlegend: true,
+    });
+
+    // Punto P
+    traces.push({
+      type: "scatter3d", mode: "markers+text",
+      x: [pointCoords[0]], y: [pointCoords[1]], z: [pointCoords[2]],
+      text: [labelPoint], textposition: "top center",
+      marker: { color: colorPoint, size: 8 },
+      name: labelPoint,
+      showlegend: true,
+    });
+
+    // Perpendicular y pie H
+    if (showPerpendicular && info.footOfPerpendicular) {
+      const foot = info.footOfPerpendicular;
+      traces.push({
+        type: "scatter3d", mode: showFoot ? "lines+markers+text" : "lines",
+        x: [pointCoords[0], foot[0]], y: [pointCoords[1], foot[1]], z: [pointCoords[2], foot[2]],
+        text: showFoot ? ["", labelFoot] : undefined, textposition: "top center",
+        line: { color: colorPerpendicular, width: 4, dash: "dash" },
+        marker: { color: colorPerpendicular, size: 5 },
+        name: `Perpendicular (d = ${info.distance.toFixed(3)})`,
+        showlegend: true,
+      });
+    } else if (showFoot && info.footOfPerpendicular) {
+      const foot = info.footOfPerpendicular;
+      traces.push({
+        type: "scatter3d", mode: "markers+text",
+        x: [foot[0]], y: [foot[1]], z: [foot[2]],
+        text: [labelFoot], textposition: "top center",
+        marker: { color: colorPerpendicular, size: 6 },
+        name: labelFoot,
+        showlegend: true,
+      });
+    }
+
+    this.layout.title = {
+      text: `Distancia punto-plano: ${info.distance.toFixed(4)}`,
+      x: 0.5,
+    };
+    this.data = traces;
+  }
+
+  private renderPointLineDistance(node: Extract<PlotlyRenderNode, { type: "pointlinedistance" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    const { point, line, showPerpendicular = true, showFoot = true,
+      colorPoint = "#0284c7", colorLine = node.color ?? "#10b981", colorPerpendicular = "#f59e0b",
+      labelPoint = "P", labelLine = "L", labelFoot = "H" } = node;
+
+    const pointCoords: Vector3 = [getX(point), getY(point), getZ(point)];
+    const info = pointLineDistance(pointCoords, line.point, line.direction);
+
+    this.layout.scene.aspectmode = "data";
+    this.layout.uirevision = node.id;
+    this.layout.showlegend = true;
+
+    const traces: any[] = [];
+
+    // Recta: garantizar que el intervalo t cubra el pie de la perpendicular H
+    const linePoint = line.point ?? [0, 0, 0];
+    const lineDir = line.direction;
+    const tFoot = Number.isFinite(info.parameter) ? info.parameter : 0;
+    const tMin = line.tDomain?.[0] ?? Math.min(-5, tFoot - 2);
+    const tMax = line.tDomain?.[1] ?? Math.max(5, tFoot + 2);
     const lineX: number[] = [];
     const lineY: number[] = [];
     const lineZ: number[] = [];
@@ -1032,107 +1591,10 @@ export class PlotlyRenderer {
     traces.push({
       type: "scatter3d", mode: "lines",
       x: lineX, y: lineY, z: lineZ,
-      line: { color: colorLine, width: 5 },
+      line: { color: colorLine, width: 4 },
       name: labelLine,
       showlegend: true,
     });
-
-    // Plano (usar renderPlane3D simplificado)
-    const [xMin, xMax] = plane.xDomain ?? [-5, 5];
-    const [yMin, yMax] = plane.yDomain ?? [-5, 5];
-
-    const xSamples = 10;
-    const ySamples = 10;
-    const meshX: number[][] = [];
-    const meshY: number[][] = [];
-    const meshZ: number[][] = [];
-    for (let i = 0; i <= xSamples; i++) {
-      const x = xMin + (i / xSamples) * (xMax - xMin);
-      const rowX: number[] = [];
-      const rowY: number[] = [];
-      const rowZ: number[] = [];
-      for (let j = 0; j <= ySamples; j++) {
-        const y = yMin + (j / ySamples) * (yMax - yMin);
-        let z: number;
-        if (Math.abs(planeNormal[2]) > 1e-12) {
-          z = planePoint[2] - (planeNormal[0] * (x - planePoint[0]) + planeNormal[1] * (y - planePoint[1])) / planeNormal[2];
-        } else {
-          z = planePoint[2];
-        }
-        rowX.push(x);
-        rowY.push(y);
-        rowZ.push(z);
-      }
-      meshX.push(rowX);
-      meshY.push(rowY);
-      meshZ.push(rowZ);
-    }
-    traces.push({
-      type: "surface", x: meshX, y: meshY, z: meshZ,
-      colorscale: [[0, colorPlane], [1, colorPlane]],
-      showscale: false, opacity: 0.3, name: "Plano",
-    });
-
-    // Proyección de la recta sobre el plano
-    if (showProjection) {
-      // Proyectar la recta sobre el plano
-      const projX: number[] = [];
-      const projY: number[] = [];
-      const projZ: number[] = [];
-      for (let i = 0; i <= 20; i++) {
-        const t = tMin + (i / 20) * (tMax - tMin);
-        const px = linePoint[0] + t * lineDir[0];
-        const py = linePoint[1] + t * lineDir[1];
-        const pz = linePoint[2] + t * lineDir[2];
-        // Proyectar sobre el plano
-        const w = [px - planePoint[0], py - planePoint[1], pz - planePoint[2]];
-        const nDotW = planeNormal[0]*w[0] + planeNormal[1]*w[1] + planeNormal[2]*w[2];
-        const nMagSq = planeNormal[0]**2 + planeNormal[1]**2 + planeNormal[2]**2;
-        projX.push(px - (nDotW / nMagSq) * planeNormal[0]);
-        projY.push(py - (nDotW / nMagSq) * planeNormal[1]);
-        projZ.push(pz - (nDotW / nMagSq) * planeNormal[2]);
-      }
-      traces.push({
-        type: "scatter3d", mode: "lines",
-        x: projX, y: projY, z: projZ,
-        line: { color: colorProjection, width: 4, dash: "dash" },
-        name: "Proyección",
-        showlegend: true,
-      });
-    }
-
-    // Perpendicular
-    if (showPerpendicular) {
-      // Similar a proyección pero con el vector perpendicular
-    }
-
-    this.layout.title = {
-      text: `Ángulo recta-plano: ${info.angleDeg.toFixed(1)}°`,
-      x: 0.5,
-    };
-    this.data = traces;
-    void this.updatePlot();
-  }
-
-  private renderPointPlaneDistance(node: Extract<PlotlyRenderNode, { type: "pointplanedistance" }>): void {
-    if (node.error) { this.renderError(node.error); return; }
-    const { point, plane, showPerpendicular = true, showFoot = true,
-      colorPoint = "#0284c7", colorPlane = "#6366f1", colorPerpendicular = "#f59e0b",
-      labelPoint = "P", labelPlane = "Π", labelFoot = "H" } = node;
-
-    const geometry = resolvePlane(plane);
-    if ("error" in geometry) { this.renderError(geometry.error); return; }
-    const pointCoords: Vector3 = [point.x, point.y, point.z];
-    const info = pointPlaneDistance(pointCoords, geometry.point, geometry.normal);
-
-    this.layout.scene.aspectmode = "data";
-    this.layout.uirevision = node.id;
-    this.layout.showlegend = true;
-
-    const traces: any[] = [];
-
-    // Plano
-    // ... (similar to renderPlane3D but simplified)
 
     // Punto
     traces.push({
@@ -1148,84 +1610,22 @@ export class PlotlyRenderer {
     if (showPerpendicular && info.footOfPerpendicular) {
       const foot = info.footOfPerpendicular;
       traces.push({
-        type: "scatter3d", mode: "lines+markers+text",
+        type: "scatter3d", mode: showFoot ? "lines+markers+text" : "lines",
         x: [pointCoords[0], foot[0]], y: [pointCoords[1], foot[1]], z: [pointCoords[2], foot[2]],
-        text: ["", labelFoot], textposition: "top center",
+        text: showFoot ? ["", labelFoot] : undefined, textposition: "top center",
         line: { color: colorPerpendicular, width: 4, dash: "dash" },
-        marker: { color: colorPerpendicular, size: 4 },
-        name: `Perpendicular (dist = ${info.distance.toFixed(3)})`,
+        marker: { color: colorPerpendicular, size: 5 },
+        name: `Perpendicular (d = ${info.distance.toFixed(3)})`,
         showlegend: true,
       });
-    }
-
-    // Plano (simplified)
-    // ...
-
-    this.layout.title = {
-      text: `Distancia punto-plano: ${info.distance.toFixed(4)}`,
-      x: 0.5,
-    };
-    this.data = traces;
-    void this.updatePlot();
-  }
-
-  private renderPointLineDistance(node: Extract<PlotlyRenderNode, { type: "pointlinedistance" }>): void {
-    if (node.error) { this.renderError(node.error); return; }
-    const { point, line, showPerpendicular = true, showFoot = true,
-      colorPoint = "#0284c7", colorLine = "#10b981", colorPerpendicular = "#f59e0b",
-      labelPoint = "P", labelLine = "L", labelFoot = "H" } = node;
-
-    const pointCoords: Vector3 = [point.x, point.y, point.z];
-    const info = pointLineDistance(pointCoords, line.point, line.direction);
-
-    this.layout.scene.aspectmode = "data";
-    this.layout.uirevision = node.id;
-    this.layout.showlegend = true;
-
-    const traces: any[] = [];
-
-    // Recta
-    const linePoint = line.point ?? [0, 0, 0];
-    const lineDir = line.direction;
-    const tMin = line.tDomain?.[0] ?? -5;
-    const tMax = line.tDomain?.[1] ?? 5;
-    const lineX: number[] = [];
-    const lineY: number[] = [];
-    const lineZ: number[] = [];
-    for (let i = 0; i <= 20; i++) {
-      const t = tMin + (i / 20) * (tMax - tMin);
-      lineX.push(linePoint[0] + t * lineDir[0]);
-      lineY.push(linePoint[1] + t * lineDir[1]);
-      lineZ.push(linePoint[2] + t * lineDir[2]);
-    }
-    traces.push({
-      type: "scatter3d", mode: "lines",
-      x: lineX, y: lineY, z: lineZ,
-      line: { color: "#10b981", width: 4 },
-      name: labelLine,
-      showlegend: true,
-    });
-
-    // Punto
-    traces.push({
-      type: "scatter3d", mode: "markers+text",
-      x: [pointCoords[0]], y: [pointCoords[1]], z: [pointCoords[2]],
-      text: ["P"], textposition: "top center",
-      marker: { color: "#0284c7", size: 8 },
-      name: labelPoint,
-      showlegend: true,
-    });
-
-    // Perpendicular
-    if (showPerpendicular && info.footOfPerpendicular) {
+    } else if (showFoot && info.footOfPerpendicular) {
       const foot = info.footOfPerpendicular;
       traces.push({
-        type: "scatter3d", mode: "lines+markers+text",
-        x: [pointCoords[0], foot[0]], y: [pointCoords[1], foot[1]], z: [pointCoords[2], foot[2]],
-        text: ["", "H"], textposition: "top center",
-        line: { color: "#f59e0b", width: 4, dash: "dash" },
-        marker: { color: "#f59e0b", size: 4 },
-        name: `Perpendicular (dist = ${info.distance.toFixed(3)})`,
+        type: "scatter3d", mode: "markers+text",
+        x: [foot[0]], y: [foot[1]], z: [foot[2]],
+        text: [labelFoot], textposition: "top center",
+        marker: { color: colorPerpendicular, size: 6 },
+        name: labelFoot,
         showlegend: true,
       });
     }
@@ -1235,7 +1635,6 @@ export class PlotlyRenderer {
       x: 0.5,
     };
     this.data = traces;
-    void this.updatePlot();
   }
 
   private renderLinesDistance(node: Extract<PlotlyRenderNode, { type: "linesdistance" }>): void {
@@ -1255,8 +1654,11 @@ export class PlotlyRenderer {
     // Recta 1
     const p1 = line1.point ?? [0, 0, 0];
     const v1 = line1.direction;
-    const tMin1 = line1.tDomain?.[0] ?? -5;
-    const tMax1 = line1.tDomain?.[1] ?? 5;
+    const v1Sq = v1[0] * v1[0] + v1[1] * v1[1] + v1[2] * v1[2] || 1;
+    const cp1 = info.closestPoints?.onLine1 ?? p1;
+    const t1Foot = ((cp1[0] - p1[0]) * v1[0] + (cp1[1] - p1[1]) * v1[1] + (cp1[2] - p1[2]) * v1[2]) / v1Sq;
+    const tMin1 = line1.tDomain?.[0] ?? Math.min(-5, t1Foot - 2);
+    const tMax1 = line1.tDomain?.[1] ?? Math.max(5, t1Foot + 2);
     const l1X: number[] = [];
     const l1Y: number[] = [];
     const l1Z: number[] = [];
@@ -1277,8 +1679,11 @@ export class PlotlyRenderer {
     // Recta 2
     const p2 = line2.point ?? [0, 0, 0];
     const v2 = line2.direction;
-    const tMin2 = line2.tDomain?.[0] ?? -5;
-    const tMax2 = line2.tDomain?.[1] ?? 5;
+    const v2Sq = v2[0] * v2[0] + v2[1] * v2[1] + v2[2] * v2[2] || 1;
+    const cp2 = info.closestPoints?.onLine2 ?? p2;
+    const t2Foot = ((cp2[0] - p2[0]) * v2[0] + (cp2[1] - p2[1]) * v2[1] + (cp2[2] - p2[2]) * v2[2]) / v2Sq;
+    const tMin2 = line2.tDomain?.[0] ?? Math.min(-5, t2Foot - 2);
+    const tMax2 = line2.tDomain?.[1] ?? Math.max(5, t2Foot + 2);
     const l2X: number[] = [];
     const l2Y: number[] = [];
     const l2Z: number[] = [];
@@ -1296,30 +1701,23 @@ export class PlotlyRenderer {
       showlegend: true,
     });
 
-    // Perpendicular común
+    // Perpendicular común y puntos más cercanos H1, H2 (sin duplicar texto si ambos están activos)
     if (showCommonPerpendicular && info.closestPoints) {
-      const cp1 = info.closestPoints.onLine1;
-      const cp2 = info.closestPoints.onLine2;
       traces.push({
-        type: "scatter3d", mode: "lines+markers+text",
+        type: "scatter3d", mode: showClosestPoints ? "lines+markers+text" : "lines",
         x: [cp1[0], cp2[0]], y: [cp1[1], cp2[1]], z: [cp1[2], cp2[2]],
-        text: ["H₁", "H₂"], textposition: "top center",
-        line: { color: "#f59e0b", width: 4, dash: "dash" },
-        marker: { color: "#f59e0b", size: 5 },
-        name: `Perpendicular común (dist = ${info.distance.toFixed(3)})`,
+        text: showClosestPoints ? ["H₁", "H₂"] : undefined, textposition: "top center",
+        line: { color: colorPerpendicular, width: 4, dash: "dash" },
+        marker: { color: colorPerpendicular, size: 5 },
+        name: `Perpendicular común (d = ${info.distance.toFixed(3)})`,
         showlegend: true,
       });
-    }
-
-    // Puntos más cercanos
-    if (showClosestPoints && info.closestPoints) {
-      const cp1 = info.closestPoints.onLine1;
-      const cp2 = info.closestPoints.onLine2;
+    } else if (showClosestPoints && info.closestPoints) {
       traces.push({
         type: "scatter3d", mode: "markers+text",
         x: [cp1[0], cp2[0]], y: [cp1[1], cp2[1]], z: [cp1[2], cp2[2]],
         text: ["H₁", "H₂"], textposition: "top center",
-        marker: { color: "#f59e0b", size: 6 },
+        marker: { color: colorPerpendicular, size: 6 },
         name: "Puntos más cercanos",
         showlegend: true,
       });
@@ -1330,7 +1728,1512 @@ export class PlotlyRenderer {
       x: 0.5,
     };
     this.data = traces;
-    void this.updatePlot();
+  }
+
+  private renderGradient(node: Extract<PlotlyRenderNode, { type: "gradient" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const [x0, y0] = node.point;
+      const scope = node.scope ?? {};
+      const xDomain = node.xDomain ?? [x0 - 3, x0 + 3];
+      const yDomain = node.yDomain ?? [y0 - 3, y0 + 3];
+      const z0 = Number.isFinite(node.functionValue)
+        ? (node.functionValue as number)
+        : evalScalar2D(node.function, x0, y0, scope);
+      const [fx, fy] = node.gradient ?? computeGrad2D(node.function, x0, y0, 1e-5, scope);
+      const color = node.color ?? "#e11d48";
+      const traces: any[] = [];
+
+      if (node.showSurface !== false) {
+        const mesh = sampleSurface(node.function, xDomain, yDomain, 28, 28, scope);
+        traces.push({
+          type: "surface",
+          x: mesh.x,
+          y: mesh.y,
+          z: mesh.z,
+          colorscale: "Viridis",
+          showscale: false,
+          opacity: 0.72,
+          contours: node.showLevelCurves !== false
+            ? { z: { show: true, usecolormap: true, project: { z: true } } }
+            : undefined,
+          name: `f(x, y) = ${node.function}`,
+        });
+      }
+
+      // Punto de evaluación P0(x0, y0, f(x0, y0))
+      traces.push({
+        type: "scatter3d",
+        mode: "markers+text",
+        x: [x0],
+        y: [y0],
+        z: [z0],
+        text: [`P₀(${x0}, ${y0})`],
+        textposition: "top center",
+        marker: { color: "#0284c7", size: 7 },
+        name: "P₀",
+        showlegend: true,
+      });
+
+      // Vector gradiente ∇f(x0, y0) normalizado en 3D para que no se salga de la caja
+      const gradNorm = Math.hypot(fx, fy);
+      if (gradNorm > 1e-9) {
+        const span = Math.max(0.9, (xDomain[1] - xDomain[0]) * 0.25);
+        const dir3d = [fx, fy, fx * fx + fy * fy];
+        const norm3d = Math.hypot(dir3d[0], dir3d[1], dir3d[2]) || 1;
+        const dx = (dir3d[0] / norm3d) * span;
+        const dy = (dir3d[1] / norm3d) * span;
+        const dz = (dir3d[2] / norm3d) * span;
+        const gx = x0 + dx;
+        const gy = y0 + dy;
+        const gz = z0 + dz;
+        traces.push({
+          type: "scatter3d",
+          mode: "lines+markers+text",
+          x: [x0, gx],
+          y: [y0, gy],
+          z: [z0, gz],
+          text: ["", "∇f"],
+          textposition: "top center",
+          line: { color, width: 6 },
+          marker: { color, size: 3 },
+          name: `∇f = (${fx.toFixed(2)}, ${fy.toFixed(2)})`,
+          showlegend: true,
+        });
+        traces.push({
+          type: "cone",
+          x: [gx],
+          y: [gy],
+          z: [gz],
+          u: [dir3d[0] / norm3d],
+          v: [dir3d[1] / norm3d],
+          w: [dir3d[2] / norm3d],
+          anchor: "tip",
+          sizemode: "absolute",
+          sizeref: span * 0.22,
+          colorscale: [[0, color], [1, color]],
+          showscale: false,
+          showlegend: false,
+          hoverinfo: "skip",
+        });
+      }
+
+      // Vector dirección u opcional para derivada direccional
+      if (node.direction && Math.hypot(node.direction[0], node.direction[1]) > 1e-9) {
+        const [uxRaw, uyRaw] = node.direction;
+        const uNorm = Math.hypot(uxRaw, uyRaw);
+        const ux = uxRaw / uNorm;
+        const uy = uyRaw / uNorm;
+        const du = fx * ux + fy * uy;
+        const uSpan = Math.max(0.8, (xDomain[1] - xDomain[0]) * 0.22);
+        const uNorm3d = Math.hypot(ux, uy, du) || 1;
+        const uDx = (ux / uNorm3d) * uSpan;
+        const uDy = (uy / uNorm3d) * uSpan;
+        const uDz = (du / uNorm3d) * uSpan;
+        traces.push({
+          type: "scatter3d",
+          mode: "lines+markers+text",
+          x: [x0, x0 + uDx],
+          y: [y0, y0 + uDy],
+          z: [z0, z0 + uDz],
+          text: ["", "u"],
+          textposition: "top center",
+          line: { color: "#f59e0b", width: 5, dash: "dash" },
+          marker: { color: "#f59e0b", size: 4 },
+          name: `Dᵤf = ${du.toFixed(3)}`,
+          showlegend: true,
+        });
+      }
+
+      this.layout.scene.aspectmode = "auto";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = {
+        text: `∇f(${x0}, ${y0}) = (${fx.toFixed(3)}, ${fy.toFixed(3)})`,
+        x: 0.5,
+      };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar gradiente: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderTangentPlane(node: Extract<PlotlyRenderNode, { type: "tangentplane" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const [x0, y0] = node.point;
+      const scope = node.scope ?? {};
+      const xDomain = node.xDomain ?? [x0 - 3, x0 + 3];
+      const yDomain = node.yDomain ?? [y0 - 3, y0 + 3];
+      const z0 = Number.isFinite(node.functionValue)
+        ? (node.functionValue as number)
+        : evalScalar2D(node.function, x0, y0, scope);
+      const [fx, fy] = node.gradient ?? computeGrad2D(node.function, x0, y0, 1e-5, scope);
+      const planeColor = node.color ?? "#f59e0b";
+
+      const surfaceMesh = sampleSurface(node.function, xDomain, yDomain, 28, 28, scope);
+      const traces: any[] = [
+        {
+          type: "surface",
+          x: surfaceMesh.x,
+          y: surfaceMesh.y,
+          z: surfaceMesh.z,
+          colorscale: "Viridis",
+          showscale: false,
+          opacity: 0.72,
+          name: `z = ${node.function}`,
+        },
+      ];
+
+      // Malla del plano tangente z = z0 + fx(x - x0) + fy(y - y0)
+      const halfSpanX = Math.max(1, (xDomain[1] - xDomain[0]) * 0.35);
+      const halfSpanY = Math.max(1, (yDomain[1] - yDomain[0]) * 0.35);
+      const { meshX, meshY, meshZ } = buildPlaneMeshCoords(
+        [x0, y0, z0],
+        [-fx, -fy, 1],
+        [x0 - halfSpanX, x0 + halfSpanX],
+        [y0 - halfSpanY, y0 + halfSpanY],
+        10,
+      );
+      traces.push({
+        type: "surface",
+        x: meshX,
+        y: meshY,
+        z: meshZ,
+        colorscale: [[0, planeColor], [1, planeColor]],
+        showscale: false,
+        opacity: 0.56,
+        name: "Plano tangente",
+        showlegend: true,
+      });
+
+      // Punto de tangencia P0
+      traces.push({
+        type: "scatter3d",
+        mode: "markers+text",
+        x: [x0],
+        y: [y0],
+        z: [z0],
+        text: [`P₀(${x0}, ${y0}, ${z0.toFixed(2)})`],
+        textposition: "top center",
+        marker: { color: "#e11d48", size: 7 },
+        name: "Punto de tangencia P₀",
+        showlegend: true,
+      });
+
+      // Vector normal n = (-fx, -fy, 1)
+      if (node.showNormal !== false) {
+        const nNorm = Math.hypot(fx, fy, 1) || 1;
+        const nScale = Math.max(1.2, halfSpanX * 0.75) / nNorm;
+        const nx = -fx * nScale;
+        const ny = -fy * nScale;
+        const nz = 1 * nScale;
+        traces.push({
+          type: "scatter3d",
+          mode: "lines+markers+text",
+          x: [x0, x0 + nx],
+          y: [y0, y0 + ny],
+          z: [z0, z0 + nz],
+          text: ["", "n"],
+          textposition: "top center",
+          line: { color: "#0284c7", width: 5 },
+          marker: { color: "#0284c7", size: 4 },
+          name: `Normal (-fₓ, -fᵧ, 1)`,
+          showlegend: true,
+        });
+      }
+
+      this.layout.scene.aspectmode = "auto";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = {
+        text: `Plano tangente en (${x0}, ${y0})`,
+        x: 0.5,
+      };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar plano tangente: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderPoint3D(node: Extract<PlotlyRenderNode, { type: "point3d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    const { x, y, z, label = "P", color = "#0284c7", showProjections = true } = node;
+    const traces: any[] = [
+      {
+        type: "scatter3d",
+        mode: "markers+text",
+        x: [x],
+        y: [y],
+        z: [z],
+        text: [`${label}(${x}, ${y}, ${z})`],
+        textposition: "top center",
+        marker: { color, size: 8 },
+        name: `${label}(${x}, ${y}, ${z})`,
+        showlegend: true,
+      },
+    ];
+
+    if (showProjections) {
+      // Proyecciones ortogonales a los planos coordenados y ejes
+      traces.push({
+        type: "scatter3d",
+        mode: "lines+markers",
+        x: [x, x, x, 0, NaN, x, 0, NaN, x, x],
+        y: [y, y, 0, 0, NaN, y, y, NaN, 0, y],
+        z: [z, 0, 0, 0, NaN, 0, 0, NaN, z, z],
+        line: { color: "#94a3b8", width: 3, dash: "dash" },
+        marker: { color: "#64748b", size: 4 },
+        name: "Proyecciones coordenadas",
+        showlegend: true,
+      });
+      // Vector posición desde el origen
+      traces.push({
+        type: "scatter3d",
+        mode: "lines",
+        x: [0, x],
+        y: [0, y],
+        z: [0, z],
+        line: { color, width: 3, dash: "dot" },
+        name: `Radio vector ‖r‖ = ${Math.hypot(x, y, z).toFixed(3)}`,
+        showlegend: true,
+      });
+    }
+
+    this.layout.scene.aspectmode = "data";
+    this.layout.uirevision = node.id;
+    this.layout.showlegend = true;
+    this.layout.title = {
+      text: `Punto 3D: ${label}(${x}, ${y}, ${z})`,
+      x: 0.5,
+    };
+    this.data = traces;
+  }
+
+  private renderQuadric3D(node: Extract<PlotlyRenderNode, { type: "quadric3d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const study = computeQuadric3DStudy(node);
+      const surfaceColor = node.color ?? "#6366f1";
+      const traces: any[] = [];
+
+      study.meshes.forEach((mesh, index) => {
+        traces.push({
+          type: "surface",
+          x: mesh.x,
+          y: mesh.y,
+          z: mesh.z,
+          colorscale: [[0, surfaceColor], [1, surfaceColor]],
+          showscale: false,
+          opacity: 0.68,
+          name: mesh.name,
+          showlegend: index === 0,
+        });
+      });
+
+      if (node.showTracePlane !== false) {
+        traces.push({
+          type: "surface",
+          x: study.tracePlaneMesh.x,
+          y: study.tracePlaneMesh.y,
+          z: study.tracePlaneMesh.z,
+          colorscale: [[0, "#f59e0b"], [1, "#f59e0b"]],
+          showscale: false,
+          opacity: 0.24,
+          name: study.tracePlaneMesh.name,
+          showlegend: true,
+        });
+      }
+
+      if (node.showTraceCurve !== false) {
+        study.traceCurves.forEach((curve, idx) => {
+          traces.push({
+            type: "scatter3d",
+            mode: "lines",
+            x: curve.x,
+            y: curve.y,
+            z: curve.z,
+            line: { color: "#e11d48", width: 6 },
+            name: curve.name,
+            showlegend: idx === 0,
+          });
+        });
+      }
+
+      this.layout.scene.aspectmode = "data";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = { text: study.title, x: 0.5 };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar cuádrica 3D: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderCoord3D(node: Extract<PlotlyRenderNode, { type: "coord3d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const study = computeCoord3DStudy(node);
+      const [x, y, z] = study.cartesian;
+      const pointColor = node.color ?? "#0284c7";
+      const traces: any[] = [];
+
+      if (node.showSurfaces !== false) {
+        const surfColors = ["#6366f1", "#10b981"];
+        study.constantSurfaces.forEach((surf, idx) => {
+          const col = surfColors[idx % surfColors.length]!;
+          traces.push({
+            type: "surface",
+            x: surf.x,
+            y: surf.y,
+            z: surf.z,
+            colorscale: [[0, col], [1, col]],
+            showscale: false,
+            opacity: idx === 0 ? 0.25 : 0.2,
+            name: surf.name,
+            showlegend: true,
+          });
+        });
+      }
+
+      if (node.showProjections !== false) {
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: [0, x, x, NaN, 0, x],
+          y: [0, y, y, NaN, 0, y],
+          z: [0, 0, z, NaN, 0, z],
+          line: { color: "#64748b", width: 3, dash: "dash" },
+          name: "Proyecciones (r, ρ, z)",
+          showlegend: true,
+        });
+      }
+
+      traces.push({
+        type: "scatter3d",
+        mode: "markers+text",
+        x: [x],
+        y: [y],
+        z: [z],
+        text: [`P(${x}, ${y}, ${z})`],
+        textposition: "bottom center",
+        marker: { color: pointColor, size: 8 },
+        name: `Punto P`,
+        showlegend: true,
+      });
+
+      if (node.showBasis !== false) {
+        const basisLen = Math.max(0.8, study.spherical.rho * 0.35);
+        for (const bv of study.basisVectors) {
+          const bx = x + bv.vec[0] * basisLen;
+          const by = y + bv.vec[1] * basisLen;
+          const bz = z + bv.vec[2] * basisLen;
+          traces.push({
+            type: "scatter3d",
+            mode: "lines+text",
+            x: [x, bx],
+            y: [y, by],
+            z: [z, bz],
+            text: ["", bv.label],
+            textposition: "top center",
+            line: { color: bv.color, width: 5 },
+            name: bv.label,
+            showlegend: true,
+          });
+          traces.push({
+            type: "cone",
+            x: [bx],
+            y: [by],
+            z: [bz],
+            u: [bv.vec[0]],
+            v: [bv.vec[1]],
+            w: [bv.vec[2]],
+            anchor: "tip",
+            sizemode: "absolute",
+            sizeref: basisLen * 0.24,
+            colorscale: [[0, bv.color], [1, bv.color]],
+            showscale: false,
+            showlegend: false,
+            hoverinfo: "skip",
+          });
+        }
+      }
+
+      this.layout.scene.aspectmode = "data";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = {
+        text: study.system === "cylindrical" ? "Coordenadas Cilíndricas" : "Coordenadas Esféricas",
+        x: 0.5,
+      };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar coordenadas 3D: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderLimit2D(node: Extract<PlotlyRenderNode, { type: "limit2d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const [x0, y0] = node.point;
+      const radius = node.radius ?? 2;
+      const scope = node.scope ?? {};
+      const study = computeLimit2DStudy({
+        functionExpr: node.function,
+        point: node.point,
+        slopes: node.slopes,
+        parabolas: node.parabolas,
+        radius,
+        scope,
+      });
+      const traces: any[] = [];
+
+      if (node.showSurface !== false) {
+        const mesh = sampleSurface(
+          node.function,
+          [x0 - radius, x0 + radius],
+          [y0 - radius, y0 + radius],
+          32,
+          32,
+          scope,
+        );
+        // Recortar picos extremos cerca de singularidades para mantener la superficie legible
+        const clampedZ = mesh.z.map((row) =>
+          row.map((val) => (!Number.isFinite(val) || Math.abs(val) > 12 ? Number.NaN : val)),
+        );
+        traces.push({
+          type: "surface",
+          x: mesh.x,
+          y: mesh.y,
+          z: clampedZ,
+          colorscale: "Viridis",
+          showscale: false,
+          opacity: 0.62,
+          name: `f(x, y) = ${node.function}`,
+          showlegend: false,
+        });
+      }
+
+      if (node.showPaths !== false) {
+        for (const p of study.paths) {
+          if (p.x.length < 2) continue;
+          const limTxt = Number.isFinite(p.limitValue) ? p.limitValue.toFixed(2) : "?";
+          const shortLabel =
+            p.kind === "line" ? `m=${p.paramValue}` : `k=${p.paramValue}`;
+          traces.push({
+            type: "scatter3d",
+            mode: "lines",
+            x: p.x,
+            y: p.y,
+            z: p.z.map((v) => Math.max(-12, Math.min(12, v))),
+            line: { color: p.color, width: 5, dash: p.kind === "parabola" ? "dash" : "solid" },
+            name: `${shortLabel} (≈${limTxt})`,
+            showlegend: true,
+          });
+        }
+      }
+
+      if (study.existsNumerically && study.estimatedLimit !== null) {
+        traces.push({
+          type: "scatter3d",
+          mode: "markers+text",
+          x: [x0],
+          y: [y0],
+          z: [study.estimatedLimit],
+          text: [`L ≈ ${study.estimatedLimit.toFixed(3)}`],
+          textposition: "top center",
+          marker: { color: "#10b981", size: 8, symbol: "circle-open" },
+          name: "Límite candidato",
+          showlegend: true,
+        });
+      }
+
+      this.layout.scene.aspectmode = "auto";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = { text: study.statusBadge, x: 0.5 };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar límite multivariable: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderHessian3D(node: Extract<PlotlyRenderNode, { type: "hessian3d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const [x0, y0] = node.point;
+      const scope = node.scope ?? {};
+      const xDomain = node.xDomain ?? [x0 - 3, x0 + 3];
+      const yDomain = node.yDomain ?? [y0 - 3, y0 + 3];
+      const study = computeHessian3DStudy({
+        functionExpr: node.function,
+        point: node.point,
+        scope,
+      });
+
+      const surfaceMesh = sampleSurface(node.function, xDomain, yDomain, 30, 30, scope);
+      const traces: any[] = [
+        {
+          type: "surface",
+          x: surfaceMesh.x,
+          y: surfaceMesh.y,
+          z: surfaceMesh.z,
+          colorscale: "Viridis",
+          showscale: false,
+          opacity: 0.72,
+          contours:
+            node.showContours !== false
+              ? { z: { show: true, usecolormap: true, project: { z: true } } }
+              : undefined,
+          name: `z = ${node.function}`,
+          showlegend: false,
+        },
+      ];
+
+      if (node.showTaylor !== false) {
+        const spanX = Math.max(0.8, (xDomain[1] - xDomain[0]) * 0.28);
+        const spanY = Math.max(0.8, (yDomain[1] - yDomain[0]) * 0.28);
+        const nT = 14;
+        const tx: number[][] = [];
+        const ty: number[][] = [];
+        const tz: number[][] = [];
+        for (let i = 0; i <= nT; i++) {
+          const yVal = y0 - spanY + (i / nT) * (2 * spanY);
+          const rx: number[] = [];
+          const ry: number[] = [];
+          const rz: number[] = [];
+          for (let j = 0; j <= nT; j++) {
+            const xVal = x0 - spanX + (j / nT) * (2 * spanX);
+            rx.push(xVal);
+            ry.push(yVal);
+            rz.push(study.evalTaylor2(xVal, yVal));
+          }
+          tx.push(rx);
+          ty.push(ry);
+          tz.push(rz);
+        }
+        const tColor = node.color ?? "#f59e0b";
+        traces.push({
+          type: "surface",
+          x: tx,
+          y: ty,
+          z: tz,
+          colorscale: [[0, tColor], [1, tColor]],
+          showscale: false,
+          opacity: 0.52,
+          name: "Taylor 2.º orden T₂(x, y)",
+          showlegend: true,
+        });
+      }
+
+      const ptColor =
+        study.classification === "local-min"
+          ? "#10b981"
+          : study.classification === "local-max"
+            ? "#e11d48"
+            : study.classification === "saddle"
+              ? "#f59e0b"
+              : "#0284c7";
+      traces.push({
+        type: "scatter3d",
+        mode: "markers+text",
+        x: [x0],
+        y: [y0],
+        z: [study.z0],
+        text: [`P₀(${x0}, ${y0})`],
+        textposition: "top center",
+        marker: { color: ptColor, size: 8 },
+        name: study.classificationLabel,
+        showlegend: true,
+      });
+
+      this.layout.scene.aspectmode = "auto";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = { text: study.classificationLabel, x: 0.5 };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar Hessiana 3D: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderLagrange(node: Extract<PlotlyRenderNode, { type: "lagrange" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const scope = node.scope ?? {};
+      const xDomain = node.xDomain ?? [-3, 3];
+      const yDomain = node.yDomain ?? [-3, 3];
+      const study = computeLagrangeStudy({
+        objectiveExpr: node.objective,
+        constraintExpr: node.constraint,
+        constraintValue: node.constraintValue,
+        xDomain,
+        yDomain,
+        scope,
+      });
+      const traces: any[] = [];
+
+      if (node.showSurface !== false) {
+        const mesh = sampleSurface(node.objective, xDomain, yDomain, 28, 28, scope);
+        traces.push({
+          type: "surface",
+          x: mesh.x,
+          y: mesh.y,
+          z: mesh.z,
+          colorscale: "Viridis",
+          showscale: false,
+          opacity: 0.68,
+          contours: { z: { show: true, usecolormap: true, project: { z: true } } },
+          name: `f(x, y) = ${node.objective}`,
+          showlegend: false,
+        });
+      }
+
+      if (study.constraintSegments.length > 0) {
+        const curveColor = node.color ?? "#e11d48";
+        const cx: number[] = [];
+        const cy: number[] = [];
+        const cz: number[] = [];
+        study.constraintSegments.forEach((seg, idx) => {
+          if (idx > 0) {
+            cx.push(Number.NaN);
+            cy.push(Number.NaN);
+            cz.push(Number.NaN);
+          }
+          for (const p of seg) {
+            cx.push(p[0]);
+            cy.push(p[1]);
+            cz.push(p[2]);
+          }
+        });
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: cx,
+          y: cy,
+          z: cz,
+          line: { color: curveColor, width: 6 },
+          name: `Restricción ${node.constraint} = ${node.constraintValue}`,
+          showlegend: true,
+        });
+      }
+
+      const addExtremum = (
+        pt: typeof study.maxPoint,
+        tag: string,
+        markerColor: string,
+        textPos: "top center" | "bottom center",
+        showGradLegend: boolean,
+      ) => {
+        if (!pt) return;
+        traces.push({
+          type: "scatter3d",
+          mode: "markers+text",
+          x: [pt.x],
+          y: [pt.y],
+          z: [pt.fVal],
+          text: [`${tag} (${pt.fVal.toFixed(2)})`],
+          textposition: textPos,
+          marker: { color: markerColor, size: 8 },
+          name: `${tag} (${pt.fVal.toFixed(2)})`,
+          showlegend: true,
+        });
+        if (node.showGradients !== false) {
+          const span = Math.max(0.6, (xDomain[1] - xDomain[0]) * 0.16);
+          const fNorm = Math.hypot(pt.gradF[0], pt.gradF[1]) || 1;
+          const gNorm = Math.hypot(pt.gradG[0], pt.gradG[1]) || 1;
+          const fxu = pt.gradF[0] / fNorm;
+          const fyu = pt.gradF[1] / fNorm;
+          const gxu = pt.gradG[0] / gNorm;
+          const gyu = pt.gradG[1] / gNorm;
+          const fTipX = pt.x + fxu * span;
+          const fTipY = pt.y + fyu * span;
+          const gTipX = pt.x + gxu * span * 0.85;
+          const gTipY = pt.y + gyu * span * 0.85;
+
+          traces.push({
+            type: "scatter3d",
+            mode: "lines",
+            x: [pt.x, fTipX],
+            y: [pt.y, fTipY],
+            z: [pt.fVal, pt.fVal],
+            line: { color: "#0284c7", width: 5 },
+            name: "∇f",
+            showlegend: showGradLegend,
+          });
+          traces.push({
+            type: "cone",
+            x: [fTipX],
+            y: [fTipY],
+            z: [pt.fVal],
+            u: [fxu],
+            v: [fyu],
+            w: [0],
+            anchor: "tip",
+            sizemode: "absolute",
+            sizeref: span * 0.24,
+            colorscale: [[0, "#0284c7"], [1, "#0284c7"]],
+            showscale: false,
+            showlegend: false,
+            hoverinfo: "skip",
+          });
+          traces.push({
+            type: "scatter3d",
+            mode: "lines",
+            x: [pt.x, gTipX],
+            y: [pt.y, gTipY],
+            z: [pt.fVal, pt.fVal],
+            line: { color: "#f59e0b", width: 4, dash: "dash" },
+            name: "∇g",
+            showlegend: showGradLegend,
+          });
+          traces.push({
+            type: "cone",
+            x: [gTipX],
+            y: [gTipY],
+            z: [pt.fVal],
+            u: [gxu],
+            v: [gyu],
+            w: [0],
+            anchor: "tip",
+            sizemode: "absolute",
+            sizeref: span * 0.2,
+            colorscale: [[0, "#f59e0b"], [1, "#f59e0b"]],
+            showscale: false,
+            showlegend: false,
+            hoverinfo: "skip",
+          });
+        }
+      };
+
+      addExtremum(study.maxPoint, "Máx", "#10b981", "top center", true);
+      addExtremum(study.minPoint, "Mín", "#0284c7", "bottom center", !study.maxPoint);
+
+      this.layout.scene.aspectmode = "auto";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = {
+        text: `Lagrange: ${node.objective} s.a. ${node.constraint} = ${node.constraintValue}`,
+        x: 0.5,
+      };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar Lagrange: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderDoubleIntegral3D(node: Extract<PlotlyRenderNode, { type: "doubleintegral3d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const scope = node.scope ?? {};
+      const study = computeDoubleIntegral3DStudy({
+        functionExpr: node.function,
+        regionType: node.regionType,
+        xDomain: node.xDomain,
+        yDomain: node.yDomain,
+        yLower: node.yLower,
+        yUpper: node.yUpper,
+        rDomain: node.rDomain,
+        thetaDomain: node.thetaDomain,
+        nx: node.nx,
+        ny: node.ny,
+        scope,
+      });
+      const traces: any[] = [];
+
+      if (node.showSurface !== false) {
+        traces.push({
+          type: "surface",
+          x: study.surfaceMesh.x,
+          y: study.surfaceMesh.y,
+          z: study.surfaceMesh.z,
+          colorscale: "Viridis",
+          showscale: false,
+          opacity: 0.52,
+          name: `z = ${node.function}`,
+          showlegend: false,
+        });
+      }
+
+      if (node.showPrisms !== false && study.prisms.length > 0) {
+        const buildPrismBatch = (
+          prisms: typeof study.prisms,
+          color: string,
+          wireColor: string,
+          name: string,
+        ) => {
+          if (prisms.length === 0) return;
+          const vx: number[] = [];
+          const vy: number[] = [];
+          const vz: number[] = [];
+          const ii: number[] = [];
+          const jj: number[] = [];
+          const kk: number[] = [];
+          const wireX: number[] = [];
+          const wireY: number[] = [];
+          const wireZ: number[] = [];
+
+          for (const p of prisms) {
+            const base = vx.length;
+            const c = p.corners;
+            const z0 = 0;
+            const z1 = p.zTop;
+            // 4 bottom vertices (0..3), 4 top vertices (4..7)
+            for (let k = 0; k < 4; k++) {
+              vx.push(c[k]![0]);
+              vy.push(c[k]![1]);
+              vz.push(z0);
+            }
+            for (let k = 0; k < 4; k++) {
+              vx.push(c[k]![0]);
+              vy.push(c[k]![1]);
+              vz.push(z1);
+            }
+            const tris: Array<[number, number, number]> = [
+              [4, 5, 6], [4, 6, 7], // top
+              [0, 1, 5], [0, 5, 4], // side 0
+              [1, 2, 6], [1, 6, 5], // side 1
+              [2, 3, 7], [2, 7, 6], // side 2
+              [3, 0, 4], [3, 4, 7], // side 3
+            ];
+            for (const [a, b, d] of tris) {
+              ii.push(base + a);
+              jj.push(base + b);
+              kk.push(base + d);
+            }
+            for (let k = 0; k <= 4; k++) {
+              const pt = c[k % 4]!;
+              wireX.push(pt[0]);
+              wireY.push(pt[1]);
+              wireZ.push(z1);
+            }
+            wireX.push(Number.NaN);
+            wireY.push(Number.NaN);
+            wireZ.push(Number.NaN);
+          }
+
+          traces.push({
+            type: "mesh3d",
+            x: vx,
+            y: vy,
+            z: vz,
+            i: ii,
+            j: jj,
+            k: kk,
+            color,
+            opacity: 0.48,
+            flatshading: true,
+            name,
+            showlegend: true,
+          });
+          traces.push({
+            type: "scatter3d",
+            mode: "lines",
+            x: wireX,
+            y: wireY,
+            z: wireZ,
+            line: { color: wireColor, width: 2.5 },
+            showlegend: false,
+            hoverinfo: "skip",
+          });
+        };
+
+        const posPrisms = study.prisms.filter((p) => p.zTop >= 0);
+        const negPrisms = study.prisms.filter((p) => p.zTop < 0);
+        buildPrismBatch(posPrisms, node.color ?? "#38bdf8", "#0369a1", "Prismas positivos (+V)");
+        buildPrismBatch(negPrisms, "#f43f5e", "#9f1239", "Prismas negativos (−V)");
+      }
+
+      if (node.showBase !== false && study.baseBoundary.length > 1) {
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: study.baseBoundary.map((p) => p[0]),
+          y: study.baseBoundary.map((p) => p[1]),
+          z: study.baseBoundary.map(() => 0),
+          line: { color: "#0f172a", width: 4 },
+          name: "Frontera región R (z=0)",
+          showlegend: true,
+        });
+      }
+
+      this.layout.scene.aspectmode = "auto";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = { text: `∬ f dA ≈ ${study.integralValue.toFixed(3)}`, x: 0.5 };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar integral doble 3D: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderJacobian2D(node: Extract<PlotlyRenderNode, { type: "jacobian2d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const study = computeJacobian2DStudy({
+        xExpr: node.xExpr,
+        yExpr: node.yExpr,
+        uDomain: node.uDomain,
+        vDomain: node.vDomain,
+        point: node.point,
+        gridLines: node.gridLines,
+        scope: node.scope ?? {},
+      });
+      const traces: any[] = [];
+      const mainColor = node.color ?? "#4f46e5";
+
+      const batchCurves = (curves: typeof study.sourceCurves) => {
+        const bx: number[] = [];
+        const by: number[] = [];
+        curves.forEach((c, idx) => {
+          if (idx > 0) {
+            bx.push(Number.NaN);
+            by.push(Number.NaN);
+          }
+          bx.push(...c.x);
+          by.push(...c.y);
+        });
+        return { x: bx, y: by };
+      };
+
+      if (node.showSourceGrid !== false) {
+        const src = batchCurves(study.sourceCurves);
+        traces.push({
+          type: "scatter",
+          mode: "lines",
+          x: src.x,
+          y: src.y,
+          line: { color: "#94a3b8", width: 1.5, dash: "dot" },
+          name: "Malla origen (u, v)",
+          showlegend: true,
+        });
+      }
+
+      const img = batchCurves(study.imageCurves);
+      traces.push({
+        type: "scatter",
+        mode: "lines",
+        x: img.x,
+        y: img.y,
+        line: { color: mainColor, width: 2 },
+        name: "Malla transformada T(u, v)",
+        showlegend: true,
+      });
+
+      if (node.showJacobianCell !== false) {
+        traces.push({
+          type: "scatter",
+          mode: "lines",
+          fill: "toself",
+          fillcolor: "rgba(245, 158, 11, 0.34)",
+          x: study.imageCell.map((p) => p[0]),
+          y: study.imageCell.map((p) => p[1]),
+          line: { color: "#d97706", width: 2.5 },
+          name: `Celda |J| ≈ ${study.absDetAtPoint.toFixed(2)}`,
+          showlegend: true,
+        });
+        const [x0, y0] = study.imagePoint;
+        traces.push({
+          type: "scatter",
+          mode: "lines+markers",
+          x: [x0, x0 + study.tu[0]],
+          y: [y0, y0 + study.tu[1]],
+          line: { color: "#e11d48", width: 3 },
+          marker: { color: "#e11d48", size: 6 },
+          name: "T_u",
+          showlegend: true,
+        });
+        traces.push({
+          type: "scatter",
+          mode: "lines+markers",
+          x: [x0, x0 + study.tv[0]],
+          y: [y0, y0 + study.tv[1]],
+          line: { color: "#10b981", width: 3 },
+          marker: { color: "#10b981", size: 6 },
+          name: "T_v",
+          showlegend: true,
+        });
+      }
+
+      this.layout.xaxis = { title: "x / u", zeroline: true, showgrid: true };
+      this.layout.yaxis = { title: "y / v", zeroline: true, showgrid: true, scaleanchor: "x", scaleratio: 1 };
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = { text: `Jacobiano |J| ≈ ${study.absDetAtPoint.toFixed(3)}`, x: 0.5 };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar Jacobiano 2D: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderLineIntegral(node: Extract<PlotlyRenderNode, { type: "lineintegral" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const study = computeLineIntegralStudy({
+        fieldP: node.fieldP,
+        fieldQ: node.fieldQ,
+        scalarExpr: node.scalarExpr,
+        xExpr: node.xExpr,
+        yExpr: node.yExpr,
+        tDomain: node.tDomain,
+        closed: node.closed,
+        scope: node.scope ?? {},
+      });
+      const traces: any[] = [];
+      const curveColor = node.color ?? "#e11d48";
+
+      if (study.isClosed && node.showCurlMap !== false && study.curlGrid) {
+        traces.push({
+          type: "heatmap",
+          x: study.curlGrid.x,
+          y: study.curlGrid.y,
+          z: study.curlGrid.z,
+          colorscale: "RdBu",
+          opacity: 0.42,
+          showscale: false,
+          hovertemplate: "x: %{x:.2f}<br>y: %{y:.2f}<br>rot F: %{z:.2f}<extra></extra>",
+          name: "Rotacional (Q_x − P_y)",
+          showlegend: false,
+        });
+      }
+
+      if (node.showField !== false && study.fieldArrows.length > 0) {
+        const ax: number[] = [];
+        const ay: number[] = [];
+        for (const a of study.fieldArrows) {
+          const x1 = a.x + a.dx;
+          const y1 = a.y + a.dy;
+          const head = 0.28;
+          const leftX = x1 - head * (a.dx + 0.5 * a.dy);
+          const leftY = y1 - head * (a.dy - 0.5 * a.dx);
+          const rightX = x1 - head * (a.dx - 0.5 * a.dy);
+          const rightY = y1 - head * (a.dy + 0.5 * a.dx);
+          ax.push(a.x, x1, Number.NaN, leftX, x1, rightX, Number.NaN);
+          ay.push(a.y, y1, Number.NaN, leftY, y1, rightY, Number.NaN);
+        }
+        traces.push({
+          type: "scatter",
+          mode: "lines",
+          x: ax,
+          y: ay,
+          line: { color: "#64748b", width: 1.5 },
+          name: "Campo F(x, y)",
+          showlegend: true,
+          hoverinfo: "skip",
+        });
+      }
+
+      // Oriented curve C
+      traces.push({
+        type: "scatter",
+        mode: "lines",
+        x: study.curveX,
+        y: study.curveY,
+        line: { color: curveColor, width: 4 },
+        name: study.isClosed ? "Frontera cerrada ∂D" : "Trayectoria C",
+        showlegend: true,
+      });
+
+      // Orientation arrows along C (scaled proportionally to curve bounding span)
+      const nPts = study.curveX.length;
+      if (nPts > 12) {
+        const xSpan = Math.max(...study.curveX) - Math.min(...study.curveX);
+        const ySpan = Math.max(...study.curveY) - Math.min(...study.curveY);
+        const curveSpan = Math.max(xSpan, ySpan, 1);
+        const s = Math.max(0.06, curveSpan * 0.045);
+        const ox: number[] = [];
+        const oy: number[] = [];
+        const idxs = [Math.floor(nPts * 0.2), Math.floor(nPts * 0.45), Math.floor(nPts * 0.7), Math.floor(nPts * 0.92)];
+        for (const idx of idxs) {
+          const p0x = study.curveX[idx - 1]!;
+          const p0y = study.curveY[idx - 1]!;
+          const p1x = study.curveX[idx]!;
+          const p1y = study.curveY[idx]!;
+          const dx = p1x - p0x;
+          const dy = p1y - p0y;
+          const len = Math.hypot(dx, dy) || 1;
+          const ux = (dx / len) * s;
+          const uy = (dy / len) * s;
+          ox.push(p1x - ux - 0.5 * uy, p1x, p1x - ux + 0.5 * uy, Number.NaN);
+          oy.push(p1y - uy + 0.5 * ux, p1y, p1y - uy - 0.5 * ux, Number.NaN);
+        }
+        traces.push({
+          type: "scatter",
+          mode: "lines",
+          x: ox,
+          y: oy,
+          line: { color: "#0f172a", width: 3 },
+          name: "Orientación dr",
+          showlegend: true,
+          hoverinfo: "skip",
+        });
+      }
+
+      if (nPts > 0) {
+        traces.push({
+          type: "scatter",
+          mode: "markers",
+          x: [study.curveX[0]!],
+          y: [study.curveY[0]!],
+          marker: { color: "#10b981", size: 9, line: { color: "#ffffff", width: 1.5 } },
+          name: "Inicio r(t₀)",
+          showlegend: true,
+        });
+      }
+
+      this.layout.xaxis = { title: "x", zeroline: true, showgrid: true };
+      this.layout.yaxis = { title: "y", zeroline: true, showgrid: true, scaleanchor: "x", scaleratio: 1 };
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = { text: `W ≈ ${study.workIntegral.toFixed(3)}`, x: 0.5 };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar integral de línea: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderParametricSurface(node: Extract<PlotlyRenderNode, { type: "parametricsurface" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const study = computeParametricSurfaceStudy({
+        xExpr: node.xExpr,
+        yExpr: node.yExpr,
+        zExpr: node.zExpr,
+        uDomain: node.uDomain,
+        vDomain: node.vDomain,
+        point: node.point,
+        field: node.field,
+        orientation: node.orientation,
+        scope: node.scope ?? {},
+      });
+      const traces: any[] = [
+        {
+          type: "surface",
+          x: study.mesh.x,
+          y: study.mesh.y,
+          z: study.mesh.z,
+          colorscale: "Viridis",
+          showscale: false,
+          opacity: 0.72,
+          name: "Superficie r(u, v)",
+          showlegend: false,
+        },
+      ];
+
+      if (node.showGridCurves !== false) {
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: study.uCurve.x,
+          y: study.uCurve.y,
+          z: study.uCurve.z,
+          line: { color: "#f59e0b", width: 5 },
+          name: "Curva u = u₀",
+          showlegend: true,
+        });
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: study.vCurve.x,
+          y: study.vCurve.y,
+          z: study.vCurve.z,
+          line: { color: "#0284c7", width: 5 },
+          name: "Curva v = v₀",
+          showlegend: true,
+        });
+      }
+
+      const [px, py, pz] = study.point3D;
+      traces.push({
+        type: "scatter3d",
+        mode: "markers+text",
+        x: [px],
+        y: [py],
+        z: [pz],
+        text: ["P₀"],
+        textposition: "bottom center",
+        marker: { color: "#e11d48", size: 7 },
+        name: "r(u₀, v₀)",
+        showlegend: true,
+      });
+
+      const flatX = study.mesh.x.flat().filter(Number.isFinite);
+      const flatY = study.mesh.y.flat().filter(Number.isFinite);
+      const flatZ = study.mesh.z.flat().filter(Number.isFinite);
+      const surfDiag = Math.max(
+        1,
+        Math.hypot(
+          Math.max(...flatX, 0) - Math.min(...flatX, 0),
+          Math.max(...flatY, 0) - Math.min(...flatY, 0),
+          Math.max(...flatZ, 0) - Math.min(...flatZ, 0),
+        ),
+      );
+
+      if (node.showNormal !== false) {
+        const nLen = surfDiag * 0.16;
+        const [nx, ny, nz] = study.unitNormal;
+        const tipX = px + nx * nLen;
+        const tipY = py + ny * nLen;
+        const tipZ = pz + nz * nLen;
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: [px, tipX],
+          y: [py, tipY],
+          z: [pz, tipZ],
+          line: { color: "#10b981", width: 6 },
+          name: "Normal n",
+          showlegend: true,
+        });
+        traces.push({
+          type: "cone",
+          x: [tipX],
+          y: [tipY],
+          z: [tipZ],
+          u: [nx],
+          v: [ny],
+          w: [nz],
+          anchor: "tip",
+          sizemode: "absolute",
+          sizeref: nLen * 0.28,
+          colorscale: [[0, "#10b981"], [1, "#10b981"]],
+          showscale: false,
+          showlegend: false,
+          hoverinfo: "skip",
+        });
+      }
+
+      if (node.showField !== false && study.fieldSamples.length > 0) {
+        const fx: number[] = [];
+        const fy: number[] = [];
+        const fz: number[] = [];
+        const cx: number[] = [];
+        const cy: number[] = [];
+        const cz: number[] = [];
+        const cu: number[] = [];
+        const cv: number[] = [];
+        const cw: number[] = [];
+        const len = surfDiag * 0.12;
+        for (const s of study.fieldSamples) {
+          const m = Math.hypot(s.vec[0], s.vec[1], s.vec[2]) || 1;
+          const ux = s.vec[0] / m;
+          const uy = s.vec[1] / m;
+          const uz = s.vec[2] / m;
+          const tx = s.pos[0] + ux * len;
+          const ty = s.pos[1] + uy * len;
+          const tz = s.pos[2] + uz * len;
+          fx.push(s.pos[0], tx, Number.NaN);
+          fy.push(s.pos[1], ty, Number.NaN);
+          fz.push(s.pos[2], tz, Number.NaN);
+          cx.push(tx);
+          cy.push(ty);
+          cz.push(tz);
+          cu.push(ux);
+          cv.push(uy);
+          cw.push(uz);
+        }
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: fx,
+          y: fy,
+          z: fz,
+          line: { color: "#e11d48", width: 3 },
+          name: "Campo F",
+          showlegend: true,
+        });
+        traces.push({
+          type: "cone",
+          x: cx,
+          y: cy,
+          z: cz,
+          u: cu,
+          v: cv,
+          w: cw,
+          anchor: "tip",
+          sizemode: "absolute",
+          sizeref: len * 0.28,
+          colorscale: [[0, "#e11d48"], [1, "#e11d48"]],
+          showscale: false,
+          showlegend: false,
+          hoverinfo: "skip",
+        });
+      }
+
+      this.layout.scene.aspectmode = "data";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = { text: `Área(S) ≈ ${study.surfaceArea.toFixed(3)}`, x: 0.5 };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar superficie parametrizada: ${err?.message || String(err)}`);
+    }
+  }
+
+  private renderVectorTheorem3D(node: Extract<PlotlyRenderNode, { type: "vectortheorem3d" }>): void {
+    if (node.error) { this.renderError(node.error); return; }
+    try {
+      const study = computeVectorTheorem3DStudy({
+        theorem: node.theorem,
+        shape: node.shape,
+        radius: node.radius,
+        height: node.height,
+        field: node.field,
+        scope: node.scope ?? {},
+      });
+      const traces: any[] = [];
+      const surfColor = node.color ?? (study.theorem === "gauss" ? "#6366f1" : "#0284c7");
+
+      study.meshes.forEach((mesh, idx) => {
+        traces.push({
+          type: "surface",
+          x: mesh.x,
+          y: mesh.y,
+          z: mesh.z,
+          colorscale: [[0, surfColor], [1, surfColor]],
+          showscale: false,
+          opacity: study.theorem === "gauss" ? 0.36 : 0.58,
+          name: study.theorem === "gauss" ? `Frontera ∂E (${study.shape})` : `Superficie S (${study.shape})`,
+          showlegend: idx === 0,
+        });
+      });
+
+      if (node.showBoundary !== false && study.boundaryCurve) {
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: study.boundaryCurve.x,
+          y: study.boundaryCurve.y,
+          z: study.boundaryCurve.z,
+          line: { color: "#e11d48", width: 6 },
+          name: "Frontera orientada ∂S",
+          showlegend: true,
+        });
+        // Add 4 orientation cones along ∂S
+        const nB = study.boundaryCurve.x.length;
+        const bx: number[] = [];
+        const by: number[] = [];
+        const bz: number[] = [];
+        const bu: number[] = [];
+        const bv: number[] = [];
+        const bw: number[] = [];
+        for (const frac of [0.12, 0.37, 0.62, 0.87]) {
+          const i = Math.max(1, Math.min(nB - 1, Math.floor(nB * frac)));
+          const dx = study.boundaryCurve.x[i]! - study.boundaryCurve.x[i - 1]!;
+          const dy = study.boundaryCurve.y[i]! - study.boundaryCurve.y[i - 1]!;
+          const dz = study.boundaryCurve.z[i]! - study.boundaryCurve.z[i - 1]!;
+          const m = Math.hypot(dx, dy, dz) || 1;
+          bx.push(study.boundaryCurve.x[i]!);
+          by.push(study.boundaryCurve.y[i]!);
+          bz.push(study.boundaryCurve.z[i]!);
+          bu.push(dx / m);
+          bv.push(dy / m);
+          bw.push(dz / m);
+        }
+        traces.push({
+          type: "cone",
+          x: bx,
+          y: by,
+          z: bz,
+          u: bu,
+          v: bv,
+          w: bw,
+          anchor: "tip",
+          sizemode: "absolute",
+          sizeref: Math.max(0.15, (node.radius ?? 2) * 0.12),
+          colorscale: [[0, "#e11d48"], [1, "#e11d48"]],
+          showscale: false,
+          showlegend: false,
+          hoverinfo: "skip",
+        });
+      }
+
+      const addVectorBatch = (
+        samples: Array<{ pos: Vector3; dir: Vector3 }>,
+        color: string,
+        name: string,
+        len: number,
+      ) => {
+        if (samples.length === 0) return;
+        const lx: number[] = [];
+        const ly: number[] = [];
+        const lz: number[] = [];
+        const cx: number[] = [];
+        const cy: number[] = [];
+        const cz: number[] = [];
+        const cu: number[] = [];
+        const cv: number[] = [];
+        const cw: number[] = [];
+        for (const s of samples) {
+          const m = Math.hypot(s.dir[0], s.dir[1], s.dir[2]) || 1;
+          const ux = s.dir[0] / m;
+          const uy = s.dir[1] / m;
+          const uz = s.dir[2] / m;
+          const tx = s.pos[0] + ux * len;
+          const ty = s.pos[1] + uy * len;
+          const tz = s.pos[2] + uz * len;
+          lx.push(s.pos[0], tx, Number.NaN);
+          ly.push(s.pos[1], ty, Number.NaN);
+          lz.push(s.pos[2], tz, Number.NaN);
+          cx.push(tx);
+          cy.push(ty);
+          cz.push(tz);
+          cu.push(ux);
+          cv.push(uy);
+          cw.push(uz);
+        }
+        traces.push({
+          type: "scatter3d",
+          mode: "lines",
+          x: lx,
+          y: ly,
+          z: lz,
+          line: { color, width: 4 },
+          name,
+          showlegend: true,
+        });
+        traces.push({
+          type: "cone",
+          x: cx,
+          y: cy,
+          z: cz,
+          u: cu,
+          v: cv,
+          w: cw,
+          anchor: "tip",
+          sizemode: "absolute",
+          sizeref: len * 0.28,
+          colorscale: [[0, color], [1, color]],
+          showscale: false,
+          showlegend: false,
+          hoverinfo: "skip",
+        });
+      };
+
+      const scaleRef = Math.max(0.5, node.radius ?? 2, (node.height ?? 2) * 0.5);
+      if (node.showNormals !== false) {
+        addVectorBatch(study.normalSamples, "#10b981", "Normales exteriores n", scaleRef * 0.28);
+      }
+      if (node.showField !== false) {
+        addVectorBatch(
+          study.fieldSamples.map((s) => ({ pos: s.pos, dir: s.vec })),
+          "#f59e0b",
+          "Campo F",
+          scaleRef * 0.3,
+        );
+      }
+
+      this.layout.scene.aspectmode = "data";
+      this.layout.uirevision = node.id;
+      this.layout.showlegend = true;
+      this.layout.title = {
+        text: study.theorem === "gauss" ? "Teorema de Gauss" : "Teorema de Stokes",
+        x: 0.5,
+      };
+      this.data = traces;
+    } catch (err: any) {
+      this.renderError(`Error al renderizar teorema vectorial: ${err?.message || String(err)}`);
+    }
   }
 
   private renderConic(node: Extract<PlotlyRenderNode, { type: "conic" }>): void {
@@ -1889,6 +3792,12 @@ export class PlotlyRenderer {
         const step = Math.max(1, Math.floor(vectors.length / maxVectors));
         
         const lineSegments: { x: number[]; y: number[]; z: number[] }[] = [];
+        const coneX: number[] = [];
+        const coneY: number[] = [];
+        const coneZ: number[] = [];
+        const coneU: number[] = [];
+        const coneV: number[] = [];
+        const coneW: number[] = [];
         
         for (let i = 0; i < vectors.length; i += step) {
           const v = vectors[i];
@@ -1910,6 +3819,12 @@ export class PlotlyRenderer {
             y: [pos[1], end[1], NaN],
             z: [pos[2], end[2], NaN]
           });
+          coneX.push(end[0]);
+          coneY.push(end[1]);
+          coneZ.push(end[2]);
+          coneU.push(vec[0] / mag);
+          coneV.push(vec[1] / mag);
+          coneW.push(vec[2] / mag);
         }
         
         if (lineSegments.length > 0) {
@@ -1923,9 +3838,25 @@ export class PlotlyRenderer {
             x: allX,
             y: allY,
             z: allZ,
-            line: { color: vecColor, width: 2 },
+            line: { color: vecColor, width: 2.5 },
             name: `Campo ${dimensions}D`,
             showlegend: true
+          });
+          traces.push({
+            type: "cone",
+            x: coneX,
+            y: coneY,
+            z: coneZ,
+            u: coneU,
+            v: coneV,
+            w: coneW,
+            anchor: "tip",
+            sizemode: "absolute",
+            sizeref: 0.24,
+            colorscale: [[0, vecColor], [1, vecColor]],
+            showscale: false,
+            showlegend: false,
+            hoverinfo: "skip"
           });
         }
       }
@@ -2673,9 +4604,19 @@ export class PlotlyRenderer {
     const title = scene.opposite
       ? (node.showSteps || reverseOrder ? `Producto cruz (${operation})` : "Producto cruz")
       : warningText;
-    this.layout.title = {
-      text: showArea ? `${title}${areaSubtitle}` : title,
-    };
+    if ((node as any).hidePlotTitle) {
+      this.layout.title = { text: "" };
+      this.layout.margin = {
+        l: 0,
+        r: 0,
+        b: this.layout.showlegend ? 56 : 0,
+        t: 8,
+      };
+    } else {
+      this.layout.title = {
+        text: showArea ? `${title}${areaSubtitle}` : title,
+      };
+    }
   }
 
 

@@ -5,6 +5,7 @@ import {
   createPreviewUpdate,
   isAutoPreviewDocument,
   isBwjmDocument,
+  isPreviewEditMessage,
   isPreviewReadyMessage,
   isSupportedMathMDLanguage,
   segmentMathMDDocument,
@@ -34,11 +35,16 @@ describe("VS Code extension services", () => {
     expect(() => JSON.stringify(update)).not.toThrow();
   });
 
-  it("accepts only the expected webview readiness message", () => {
+  it("accepts only the expected webview readiness and edit messages", () => {
     expect(isPreviewReadyMessage({ type: "ready" })).toBe(true);
     expect(isPreviewReadyMessage({ type: "ready", source: "untrusted" })).toBe(true);
     expect(isPreviewReadyMessage({ type: "update" })).toBe(false);
     expect(isPreviewReadyMessage(null)).toBe(false);
+
+    expect(isPreviewEditMessage({ type: "editDocument", source: "```plot2d\nequation: x\n```" })).toBe(true);
+    expect(isPreviewEditMessage({ type: "editDocument", source: 123 })).toBe(false);
+    expect(isPreviewEditMessage({ type: "ready" })).toBe(false);
+    expect(isPreviewEditMessage(null)).toBe(false);
   });
 
   it("creates deterministic GitHub assets through the existing exporter", () => {
@@ -155,5 +161,34 @@ describe("VS Code extension services", () => {
       kind: "prose",
       content: "# Título\n\n<script>alert(1)</script>",
     });
+  });
+
+  it("exports SVG fallbacks for modern 2D blocks (conic, polar2d, calculusviz)", () => {
+    const source = [
+      "```conic",
+      "conicType: circle",
+      "center: [1, -1]",
+      "radius: 3",
+      "```",
+      "",
+      "```polar2d",
+      "r: 1 + cos(theta)",
+      "```",
+      "",
+      "```calculusviz",
+      "mode: riemann",
+      "f: x^2",
+      "g: 0",
+      "domain: [0, 2]",
+      "partitions: 8",
+      "```",
+    ].join("\n");
+
+    const bundle = buildGithubExport(source, "modern.bwjm");
+    expect(bundle.assets).toHaveLength(1);
+    expect(bundle.assets[0]?.path).toBe("mathmd-2d.svg");
+    expect(bundle.assets[0]?.nodeIds).toHaveLength(3);
+    expect(bundle.assets[0]?.content).toContain("<polygon");
+    expect(bundle.assets[0]?.content).toContain("<polyline");
   });
 });

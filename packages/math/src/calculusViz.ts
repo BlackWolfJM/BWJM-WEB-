@@ -9,6 +9,7 @@ export interface CalculusSpec {
   mode: CalculusMode;
   domain: [number, number];
   partitions?: number | string;
+  riemannMethod?: "left" | "right" | "midpoint";
   upperBound?: string;
   f?: string; g?: string; integrand?: string;
   paramX?: string; paramY?: string;
@@ -392,11 +393,18 @@ function riemannRegion(spec: CalculusSpec, scope: Vars): CalculusVizResult {
     throw new Error("Usa entre 1 y 500 particiones.");
   }
   const count = Math.round(requested);
+  const method = spec.riemannMethod ?? "midpoint";
+  const methodLabel =
+    method === "left"
+      ? "Extremo izquierdo"
+      : method === "right"
+        ? "Extremo derecho"
+        : "Punto medio";
   const f = expression(spec.f, "f"), g = expression(spec.g, "g");
   const xs = samplesBetween(left, domainEnd, spec.samples ?? 120);
-  const partition = computeRiemannPartition(spec.f!, spec.g!, [left, right], count, "midpoint", scope);
+  const partition = computeRiemannPartition(spec.f!, spec.g!, [left, right], count, method, scope);
   const out = result(partition.riemannSum, "Suma de Riemann", "u²",
-    `${count} rectángulos · Punto medio · Δx = ${partition.deltaX}`);
+    `${count} rectángulos · ${methodLabel} · Δx = ${partition.deltaX}`);
   out.comparison = { label: "Área de referencia", value: partition.exactArea, difference: partition.error };
   out.curves.push(
     { points: xs.map(x => [x, axisEval(f, "x", x, scope)]), color: "#0284c7", label: "f(x)" },

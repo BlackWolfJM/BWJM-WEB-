@@ -1,13 +1,16 @@
 {
   "manifest_version": 3,
   "name": "BWJM Interactive Document Viewer",
-  "version": "0.1.0",
-  "description": "Visualizador nativo para documentos matematicos interactivos .bwjm y .jm con graficas 2D/3D y animaciones.",
+  "version": "0.3.0",
+  "description": "Visor nativo para archivos científicos .bwjm y .jm en Google Chrome y GitHub.com con gráficas 2D/3D interactivas, fórmulas KaTeX y cuadros de datos.",
   "permissions": [
     "activeTab"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'"
   },
   "content_scripts": [
     {
@@ -15,7 +18,10 @@
         "file://*/*.bwjm",
         "file://*/*.jm",
         "file://*/*.BWJM",
-        "file://*/*.JM"
+        "file://*/*.JM",
+        "https://github.com/*",
+        "https://raw.githubusercontent.com/*",
+        "https://gist.github.com/*"
       ],
       "js": [
         "dist/viewer.bundle.js",
@@ -27,7 +33,18 @@
       "run_at": "document_end"
     }
   ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "media/*",
+        "viewer.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
   "action": {
-    "default_title": "BWJM Document Viewer"
+    "default_title": "Abrir Visor BWJM (.bwjm / .jm)"
   }
 }

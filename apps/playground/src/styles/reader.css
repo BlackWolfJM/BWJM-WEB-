@@ -1,0 +1,227 @@
+/**
+ * BWJM Studio — Lector del documento científico.
+ * Excepción fundamental: la hoja científica (.bwjm-sheet) es independiente
+ * del tema claro/oscuro de la interfaz y conserva siempre su fondo blanco
+ * (#ffffff), tipografía oscura (#0f172a), fórmulas y colores de gráficas.
+ */
+
+.bwjm-preview-panel {
+  background-color: var(--bg-panel);
+}
+
+.bwjm-app-container.theme-dark .bwjm-sheet,
+.bwjm-app-container.theme-light .bwjm-sheet,
+.bwjm-sheet {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+}
+
+/* Asegurar que las tarjetas y controles dentro de la hoja blanca mantengan estética de papel científico */
+.bwjm-sheet .bwjm-node-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.bwjm-sheet .bwjm-node-header {
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.bwjm-sheet .bwjm-node-equation {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.2rem 0.1rem;
+}
+
+.bwjm-sheet .bwjm-graph-settings {
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.bwjm-sheet .bwjm-graph-settings > summary {
+  color: #0f172a;
+}
+
+.bwjm-sheet .bwjm-graph-settings-controls {
+  border-top: 1px solid #e2e8f0;
+}
+
+.bwjm-sheet .bwjm-graph-settings-table th,
+.bwjm-sheet .bwjm-graph-settings-table td {
+  border-bottom: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+
+.bwjm-sheet .bwjm-graph-settings-table .bwjm-graph-settings-group {
+  background-color: #e2e8f0;
+  color: #334155;
+}
+
+.bwjm-sheet .bwjm-graph-settings-table select,
+.bwjm-sheet .bwjm-graph-settings-table input:is([type="text"], [type="number"]) {
+  background-color: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+}
+
+/* Reportes estructurados en cuadros (Cónicas, Vectores 2D/3D, Producto vectorial, Trayectorias) */
+.bwjm-sheet .bwjm-curve-readout,
+.bwjm-sheet .bwjm-circle-report,
+.bwjm-sheet .bwjm-vector-report,
+.bwjm-sheet .bwjm-cross-report,
+.bwjm-sheet .bwjm-cross-determinant {
+  --bg-card: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-surface: #f8fafc;
+  --border: #e2e8f0;
+  --border-subtle: #e2e8f0;
+  --text-main: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px;
+}
+
+.bwjm-sheet .bwjm-circle-main-equation {
+  background-color: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+.bwjm-equation-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.bwjm-equation-sub {
+  font-size: 0.88em;
+  color: #334155;
+}
+
+.bwjm-sheet .bwjm-vector-steps,
+.bwjm-sheet .bwjm-cross-steps {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.bwjm-sheet .bwjm-vector-steps > summary,
+.bwjm-sheet .bwjm-cross-steps > summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0284c7;
+  user-select: none;
+}
+
+.bwjm-sheet .bwjm-vector-steps > ol,
+.bwjm-sheet .bwjm-cross-steps > ol {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.65rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.bwjm-sheet .bwjm-vector-steps > ol > li,
+.bwjm-sheet .bwjm-cross-steps > ol > li {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 0.55rem 0.75rem;
+  color: #0f172a;
+}
+
+.bwjm-sheet .bwjm-vector-steps > ol > li > strong,
+.bwjm-sheet .bwjm-cross-steps > ol > li > strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #0f172a;
+  margin-bottom: 0.2rem;
+}
+
+.bwjm-sheet .bwjm-vector-steps > ol > li > code {
+  display: inline-block;
+  background-color: #e2e8f0;
+  color: #0f172a;
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  margin-bottom: 0.2rem;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bwjm-sheet .bwjm-vector-steps > ol > li > p,
+.bwjm-sheet .bwjm-cross-steps > ol > li > p {
+  margin: 0.15rem 0 0;
+  font-size: 0.76rem;
+  color: #475569;
+}
+
+.bwjm-sheet code.bwjm-property-value {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.bwjm-sheet .bwjm-calculus-warnings {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.bwjm-sheet .bwjm-calculus-warning {
+  margin: 0;
+  padding: 0.4rem 0.65rem;
+  border-radius: 6px;
+  border-left: 3px solid #f59e0b;
+  background-color: #fffbeb;
+  color: #92400e;
+  font-size: 0.78rem;
+}
+
+/* Reglas de impresión directa para aislar la hoja científica al generar PDF */
+@media print {
+  .bwjm-studio-header,
+  .bwjm-doc-tabs,
+  .bwjm-ribbon,
+  .bwjm-sidebar-panel,
+  .bwjm-editor-panel,
+  .bwjm-compact-view,
+  .bwjm-graph-settings {
+    display: none !important;
+  }
+
+  .bwjm-app-container,
+  .bwjm-workspace-layout,
+  .bwjm-main-split,
+  .bwjm-preview-panel {
+    display: block !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  .bwjm-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+}

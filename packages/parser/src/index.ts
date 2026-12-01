@@ -40,9 +40,28 @@ import {
   dataChartSchema,
   statisticsSchema,
   parametric2dSchema,
+  polar2dSchema,
   flow2dSchema,
   calculusVizSchema,
   conicSchema,
+  line3dSchema,
+  plane3dSchema,
+  angleBetweenLinesSchema,
+  angleBetweenPlanesSchema,
+  linePlaneAngleSchema,
+  pointPlaneDistanceSchema,
+  pointLineDistanceSchema,
+  linesDistanceSchema,
+  quadric3dSchema,
+  coord3dSchema,
+  limit2dSchema,
+  hessian3dSchema,
+  lagrangeSchema,
+  doubleIntegral3dSchema,
+  jacobian2dSchema,
+  lineIntegralSchema,
+  parametricSurfaceSchema,
+  vectorTheorem3dSchema,
 } from "@mathmd/ast";
 
 interface MdastPosition {
@@ -137,9 +156,28 @@ const SUPPORTED_MATHMD_TYPES = new Set([
   "datachart",
   "statistics",
   "parametric2d",
+  "polar2d",
   "flow2d",
   "calculusviz",
   "conic",
+  "line3d",
+  "plane3d",
+  "anglebetweenlines",
+  "anglebetweenplanes",
+  "lineplaneangle",
+  "pointplanedistance",
+  "pointlinedistance",
+  "linesdistance",
+  "quadric3d",
+  "coord3d",
+  "limit2d",
+  "hessian3d",
+  "lagrange",
+  "doubleintegral3d",
+  "jacobian2d",
+  "lineintegral",
+  "parametricsurface",
+  "vectortheorem3d",
 ]);
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -258,6 +296,288 @@ function buildMathMDNode(
       return parsed.data;
     }
 
+    case "line3d": {
+      const parsed = line3dSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "plane3d": {
+      const parsed = plane3dSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "anglebetweenlines": {
+      const parsed = angleBetweenLinesSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "anglebetweenplanes": {
+      const parsed = angleBetweenPlanesSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "lineplaneangle": {
+      const parsed = linePlaneAngleSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "pointplanedistance": {
+      const parsed = pointPlaneDistanceSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "pointlinedistance": {
+      const parsed = pointLineDistanceSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "linesdistance": {
+      const parsed = linesDistanceSchema.safeParse({ ...data, ...base });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "quadric3d": {
+      const parsed = quadric3dSchema.safeParse({
+        preset: "ellipsoid",
+        ...data,
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "coord3d": {
+      const parsed = coord3dSchema.safeParse({
+        system: "cylindrical",
+        point: [2, 2, 3],
+        ...data,
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "limit2d": {
+      const parsed = limit2dSchema.safeParse({
+        point: [0, 0],
+        ...data,
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "hessian3d": {
+      const parsed = hessian3dSchema.safeParse({
+        point: [0, 0],
+        ...data,
+        xDomain: data.xDomain ?? data.x,
+        yDomain: data.yDomain ?? data.y,
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "lagrange": {
+      const parsed = lagrangeSchema.safeParse({
+        constraintValue: 1,
+        ...data,
+        xDomain: data.xDomain ?? data.x,
+        yDomain: data.yDomain ?? data.y,
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "doubleintegral3d": {
+      const parsed = doubleIntegral3dSchema.safeParse({
+        function: "4 - 0.5*x^2 - 0.5*y^2",
+        regionType: "rect",
+        ...data,
+        xDomain: data.xDomain ?? data.x ? normalizeDomainLimits(data.xDomain ?? data.x) : undefined,
+        yDomain: data.yDomain ?? data.y ? normalizeDomainLimits(data.yDomain ?? data.y) : undefined,
+        rDomain: data.rDomain ? normalizeDomainLimits(data.rDomain) : undefined,
+        thetaDomain: data.thetaDomain ? normalizeDomainLimits(data.thetaDomain) : undefined,
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "jacobian2d": {
+      const parsed = jacobian2dSchema.safeParse({
+        xExpr: "u * cos(v)",
+        yExpr: "u * sin(v)",
+        ...data,
+        uDomain: normalizeDomainLimits(data.uDomain ?? data.u ?? [0.5, 2]),
+        vDomain: normalizeDomainLimits(data.vDomain ?? data.v ?? [0, Math.PI / 2]),
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "lineintegral": {
+      const parsed = lineIntegralSchema.safeParse({
+        fieldP: "-y",
+        fieldQ: "x",
+        xExpr: "2 * cos(t)",
+        yExpr: "2 * sin(t)",
+        ...data,
+        tDomain: normalizeDomainLimits(data.tDomain ?? data.t ?? [0, 2 * Math.PI]),
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "parametricsurface": {
+      const parsed = parametricSurfaceSchema.safeParse({
+        xExpr: "(2 + 0.7 * cos(v)) * cos(u)",
+        yExpr: "(2 + 0.7 * cos(v)) * sin(u)",
+        zExpr: "0.7 * sin(v)",
+        ...data,
+        uDomain: normalizeDomainLimits(data.uDomain ?? data.u ?? [0, 2 * Math.PI]),
+        vDomain: normalizeDomainLimits(data.vDomain ?? data.v ?? [0, 2 * Math.PI]),
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
+    case "vectortheorem3d": {
+      const theorem = data.theorem === "gauss" ? "gauss" : "stokes";
+      const parsed = vectorTheorem3dSchema.safeParse({
+        theorem,
+        shape: theorem === "gauss" ? "sphere" : "hemisphere",
+        radius: 2,
+        height: 2,
+        field: theorem === "gauss" ? ["x", "y", "z"] : ["-y", "x", "z"],
+        ...data,
+        ...base,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return parsed.data;
+    }
+
     case "plot2d": {
       payload = {
         ...base,
@@ -268,6 +588,7 @@ function buildMathMDNode(
         grid: "grid" in data ? data.grid : true,
         axes: "axes" in data ? data.axes : true,
         interactive: "interactive" in data ? data.interactive : true,
+        showInfo: data.showInfo,
         label: data.label,
         color: typeof data.color === "string" ? data.color : undefined,
       };
@@ -350,6 +671,7 @@ function buildMathMDNode(
         factor: data.factor,
         secondFactor: data.secondFactor,
         showSteps: data.showSteps,
+        showInfo: data.showInfo,
         label: data.label,
         color: typeof data.color === "string" ? data.color : undefined,
       };
@@ -382,6 +704,7 @@ function buildMathMDNode(
         factor: data.factor,
         secondFactor: data.secondFactor,
         showSteps: data.showSteps,
+        showInfo: data.showInfo,
         label: data.label,
         color: typeof data.color === "string" ? data.color : undefined,
       };
@@ -478,6 +801,7 @@ function buildMathMDNode(
         xDomain: "x" in data ? data.x : "xDomain" in data ? data.xDomain : [-5, 5],
         yDomain: "y" in data ? data.y : "yDomain" in data ? data.yDomain : [-5, 5],
         density,
+        showInfo: data.showInfo,
         color: typeof data.color === "string" ? data.color : undefined,
       };
       const result = vectorfield2dSchema.safeParse(payload);
@@ -503,6 +827,9 @@ function buildMathMDNode(
         ...base,
         function: data.function,
         point: data.point,
+        direction: data.direction,
+        xDomain: data.xDomain ?? data.x,
+        yDomain: data.yDomain ?? data.y,
         showSurface:
           "show-surface" in data
             ? data["show-surface"]
@@ -515,6 +842,8 @@ function buildMathMDNode(
             : "showLevelCurves" in data
               ? data.showLevelCurves
               : true,
+        showSteps: data.showSteps,
+        showInfo: data.showInfo,
         color: typeof data.color === "string" ? data.color : undefined,
       };
       const result = gradientSchema.safeParse(payload);
@@ -540,6 +869,11 @@ function buildMathMDNode(
         ...base,
         function: data.function,
         point: data.point,
+        xDomain: data.xDomain ?? data.x,
+        yDomain: data.yDomain ?? data.y,
+        showNormal: data.showNormal,
+        showSteps: data.showSteps,
+        showInfo: data.showInfo,
         color: typeof data.color === "string" ? data.color : undefined,
       };
       const result = tangentplaneSchema.safeParse(payload);
@@ -653,6 +987,8 @@ function buildMathMDNode(
         ...base,
         x: "x" in data ? data.x : 0,
         y: "y" in data ? data.y : 0,
+        showProjections: data.showProjections,
+        showInfo: data.showInfo,
         label: data.label,
         color: typeof data.color === "string" ? data.color : undefined,
       };
@@ -680,6 +1016,8 @@ function buildMathMDNode(
         x: "x" in data ? data.x : 0,
         y: "y" in data ? data.y : 0,
         z: "z" in data ? data.z : 0,
+        showProjections: data.showProjections,
+        showInfo: data.showInfo,
         label: data.label,
         color: typeof data.color === "string" ? data.color : undefined,
       };
@@ -750,10 +1088,14 @@ function buildMathMDNode(
     case "contour": {
       payload = {
         ...base,
+        paramControls: data.paramControls,
         function: data.function,
-        xDomain: "x" in data ? data.x : "xDomain" in data ? data.xDomain : [-5, 5],
-        yDomain: "y" in data ? data.y : "yDomain" in data ? data.yDomain : [-5, 5],
+        xDomain: normalizeDomainLimits("x" in data ? data.x : "xDomain" in data ? data.xDomain : [-5, 5]),
+        yDomain: normalizeDomainLimits("y" in data ? data.y : "yDomain" in data ? data.yDomain : [-5, 5]),
         levels: data.levels,
+        grid: typeof data.grid === "boolean" ? data.grid : undefined,
+        showLabels: typeof data.showLabels === "boolean" ? data.showLabels : undefined,
+        showInfo: typeof data.showInfo === "boolean" ? data.showInfo : undefined,
         color: typeof data.color === "string" ? data.color : undefined,
       };
       const result = contourSchema.safeParse(payload);
@@ -922,6 +1264,7 @@ function buildMathMDNode(
         yDomain: "y" in data ? data.y : "yDomain" in data ? data.yDomain : [-5, 5],
         zDomain: "z" in data ? data.z : "zDomain" in data ? data.zDomain : undefined,
         density,
+        showInfo: data.showInfo,
         color: typeof data.color === "string" ? data.color : "#0284c7",
         timelineRef: typeof data.timelineRef === "string" ? data.timelineRef : undefined,
         integrationMethod: typeof data.integrationMethod === "string" ? data.integrationMethod : "rk4",
@@ -1012,20 +1355,22 @@ function buildMathMDNode(
         ...base,
         mode: data.mode,
         paramControls: data.paramControls,
-        domain: data.domain ?? [0, 1],
+        domain: normalizeDomainLimits(data.domain ?? [0, 1]),
         partitions: data.partitions,
+        riemannMethod: data.riemannMethod,
         upperBound: data.upperBound,
         color: data.color,
         f: asExpression(data.f), g: asExpression(data.g), integrand: asExpression(data.integrand),
         paramX: asExpression(data.paramX), paramY: asExpression(data.paramY),
         fieldP: asExpression(data.fieldP), fieldQ: asExpression(data.fieldQ),
         reverseLower: asExpression(data.reverseLower), reverseUpper: asExpression(data.reverseUpper),
-        reverseDomain: data.reverseDomain,
+        reverseDomain: data.reverseDomain ? normalizeDomainLimits(data.reverseDomain) : undefined,
         order: data.order ?? "dydx",
         axis: data.axis ?? "x",
         axisOffset: data.axisOffset ?? 0,
         method: data.method ?? "washers",
         samples: data.samples ?? 120,
+        showInfo: data.showInfo,
       };
       const parsed = calculusVizSchema.safeParse(payload);
       if (!parsed.success) {
@@ -1072,6 +1417,7 @@ function buildMathMDNode(
         color: data.color,
         showVectors: data.showVectors ?? true,
         showParticles: data.showParticles ?? true,
+        showInfo: data.showInfo,
       };
       const result = flow2dSchema.safeParse(payload);
       if (!result.success) {
@@ -1100,8 +1446,39 @@ function buildMathMDNode(
         showAcceleration: data.showAcceleration ?? false,
         showTangent: data.showTangent ?? true,
         showNormal: data.showNormal ?? true,
+        showInfo: data.showInfo,
       };
       const result = parametric2dSchema.safeParse(payload);
+      if (!result.success) {
+        for (const issue of result.error.issues) diagnostics.push({
+          severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,
+          range, blockType: type, blockId: id, path: issue.path,
+        });
+        return null;
+      }
+      return result.data;
+    }
+
+    case "polar2d": {
+      const payload = {
+        ...base,
+        r: data.r ?? data.equation,
+        paramControls: data.paramControls,
+        thetaDomain: normalizeDomainLimits(
+          data.thetaDomain ?? data.theta ?? data.tDomain ?? data.t ?? [0, 2 * Math.PI],
+        ),
+        samples: data.samples ?? 240,
+        timelineRef: data.timelineRef,
+        color: typeof data.color === "string" ? data.color : undefined,
+        polarGrid: data.polarGrid ?? data.grid ?? true,
+        showRadiusVector: data.showRadiusVector ?? true,
+        showTangent: data.showTangent ?? false,
+        animated: data.animated ?? false,
+        showTrail: data.showTrail ?? true,
+        showInfo: data.showInfo,
+        label: data.label,
+      };
+      const result = polar2dSchema.safeParse(payload);
       if (!result.success) {
         for (const issue of result.error.issues) diagnostics.push({
           severity: "error", code: "MATHMD_SCHEMA_INVALID", message: issue.message,

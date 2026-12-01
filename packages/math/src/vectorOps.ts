@@ -1054,6 +1054,8 @@ export interface CrossProductOrientation {
 }
 
 export interface CrossProductStudy {
+  u?: Vector3;
+  v?: Vector3;
   scene: CrossProductScene;
   operation: string;
   resultText: string;
@@ -1276,7 +1278,7 @@ export function computeCrossProductStudy(
       identityLatex: "",
       explanation: scene.error,
     };
-    return { scene, operation, resultText: "indeterminado", steps, orientation, area: areaInfo, perpendicularity: fallbackPerp, anticommutative: fallbackAnti, ...(identities ? { identities } : {}) };
+    return { u, v, scene, operation, resultText: "indeterminado", steps, orientation, area: areaInfo, perpendicularity: fallbackPerp, anticommutative: fallbackAnti, ...(identities ? { identities } : {}) };
   }
 
   const perpInfo = verifyPerpendicularity(a, b, scene.normal);
@@ -1339,7 +1341,7 @@ export function computeCrossProductStudy(
     }] : []),
     checkCrossProduct(u, v, scene.normal, exact),
   );
-  return { scene, operation, resultText, steps, orientation, area: areaInfo, perpendicularity: perpInfo, anticommutative, ...(distributive ? { distributive } : {}), ...(identities ? { identities } : {}) };
+  return { u, v, scene, operation, resultText, steps, orientation, area: areaInfo, perpendicularity: perpInfo, anticommutative, ...(distributive ? { distributive } : {}), ...(identities ? { identities } : {}) };
 }
 
 export function crossProductWithSteps(a: Vector3, b: Vector3): { result: Vector3; steps: CrossStep[] } {

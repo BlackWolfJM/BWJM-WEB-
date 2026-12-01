@@ -26,6 +26,7 @@ export function EllipseComposer({onInsert,onClose}:Props){
     showTangent:false,showNormal:false,showIntersections:true,showParametric:true,
     showEquation:true,showInteractiveControls:true,
   });
+  const [showInfo,setShowInfo]=useState(true);
   const [tangentAngle,setTangentAngle]=useState("45");
   const [color,setColor]=useState("#2563eb");
   const previewRef=useRef<HTMLDivElement|null>(null);
@@ -55,7 +56,8 @@ export function EllipseComposer({onInsert,onClose}:Props){
       Math.abs(Number(tangentAngle))>3600)
       throw new Error("El ángulo de tangencia debe ser finito y estar entre −3600° y 3600°.");
   }catch(e){error=e instanceof Error?e.message:String(e);}
-  const options={...flags,tangentAngle:Number(tangentAngle),color};
+  const options={...flags,tangentAngle:Number(tangentAngle),color,
+    ...(showInfo?{}:{showInfo:false})};
   useEffect(()=>{
     const figureHost=previewRef.current,reportHost=reportRef.current;
     if(!figureHost||!reportHost)return;
@@ -179,6 +181,11 @@ export function EllipseComposer({onInsert,onClose}:Props){
         {toggle("showParametric","Parametrización")}
         {toggle("showEquation","Mostrar ecuación")}
         {toggle("showInteractiveControls","Arrastrar centro y puntos geométricos")}
+        <label className="bwjm-ellipse-toggle">
+          <input type="checkbox" checked={showInfo}
+            onChange={event=>setShowInfo(event.target.checked)}/>
+          Mostrar cuadro de datos matemáticos
+        </label>
       </div>
     </fieldset>
     {(flags.showTangent||flags.showNormal)&&numeric("Ángulo del punto seleccionado (°)",
@@ -189,6 +196,7 @@ export function EllipseComposer({onInsert,onClose}:Props){
     </label>
     <div ref={previewRef} aria-label="Vista previa de la elipse"/>
     <div ref={reportRef} className="bwjm-ellipse-preview-report"
+      style={showInfo?undefined:{display:"none"}}
       aria-label="Vista previa de las propiedades de la elipse"/>
     {error&&<p className="bwjm-calculus-error" role="alert">{error}</p>}
     <details className="bwjm-chart-source"><summary>Ver código .bwjm</summary>

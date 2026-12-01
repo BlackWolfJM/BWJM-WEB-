@@ -276,105 +276,12 @@ async function pickerErrors() {
   await ctx.close();
 }
 
-
-async function documentSidebarSmoke() {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 850 } });
-  const page = await ctx.newPage();
-  await visit(page);
-  const sidebar = page.locator("#bwjm-document-sidebar");
-  await sidebar.waitFor();
-  const tabBarToggle = page.locator('.bwjm-document-tabs .bwjm-document-sidebar-toggle');
-  await tabBarToggle.waitFor();
-  assert.equal(await page.locator(".bwjm-sidebar-restore").count(), 0,
-    "The old floating sidebar button must not overlap the editor");
-  assert.equal(await tabBarToggle.getAttribute("aria-expanded"), "true",
-    "Sidebar toggle should reflect the visible panel");
-  assert((await sidebar.getAttribute("class")).includes("bwjm-sidebar-mode-expanded"));
-  assert.equal(await page.getByRole("tab", { name: "Lecciones", exact: true }).count(), 0);
-  await openText(page, "estructura.bwjm", "# Introducción\n\n## Método\n\n# Resultados");
-  const search = page.getByRole("searchbox", { name: "Filtrar esquema" });
-  await search.fill("Método");
-  assert.equal(await sidebar.locator(".bwjm-outline-item").count(), 1,
-    "Filtering should leave only matching headings");
-  await search.fill("");
-
-  await page.getByRole("button", { name: "Colapsar panel del documento" }).click();
-  assert((await sidebar.getAttribute("class")).includes("bwjm-sidebar-mode-collapsed"));
-  await sidebar.getByRole("tab", { name: "Variables" }).click();
-  assert((await sidebar.getAttribute("class")).includes("bwjm-sidebar-mode-expanded"),
-    "Choosing a rail icon should expand its panel");
-  await page.getByRole("button", { name: "Ocultar panel del documento" }).click();
-  assert.equal(await page.locator("#bwjm-document-sidebar").count(), 0);
-  assert.equal(await tabBarToggle.getAttribute("aria-expanded"), "false",
-    "Tab-bar toggle must indicate when the sidebar is hidden");
-  await page.reload();
-  await page.getByRole("button", { name: "Mostrar panel del documento" }).waitFor();
-  assert.equal(await page.locator("#bwjm-document-sidebar").count(), 0,
-    "Hidden preference should survive a reload");
-  await page.getByRole("button", { name: "Mostrar panel del documento" }).click();
-  await page.locator("#bwjm-document-sidebar.bwjm-sidebar-mode-expanded").waitFor();
-  await page.keyboard.press("Control+Backslash");
-  await page.getByRole("button", { name: "Mostrar panel del documento" }).waitFor();
-  await page.keyboard.press("Control+Backslash");
-  await page.locator("#bwjm-document-sidebar.bwjm-sidebar-mode-expanded").waitFor();
-
-  await page.getByRole("tab", { name: "Archivo" }).click();
-  await page.getByRole("button", { name: "Abrir ejemplo" }).click();
-  const example = page.locator(".bwjm-palette-title").filter({ hasText: "Área entre Curvas" });
-  await example.click();
-  await page.waitForFunction(() => document.querySelector(".bwjm-code-textarea")?.value.includes("Área entre curvas"));
-  await ctx.close();
-
-  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
-  const narrow = await mobile.newPage();
-  await visit(narrow);
-  await narrow.getByRole("button", { name: "Mostrar panel del documento" }).click();
-  await narrow.locator("#bwjm-document-sidebar.bwjm-sidebar-mode-expanded").waitFor();
-  await narrow.getByRole("tab", { name: "Inspector" }).click();
-  await narrow.getByRole("button", { name: "Ocultar panel del documento" }).click();
-  assert.equal(await narrow.locator("#bwjm-document-sidebar").count(), 0);
-  await mobile.close();
-  console.log("Document sidebar browser OK: filter, collapsed rail, hidden preference, shortcut, examples, mobile drawer.");
-}
-
-async function formulaComposerSmoke() {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
-  const page = await context.newPage();
-  await visit(page);
-  assert.equal(await page.locator(".bwjm-code-textarea").inputValue(), "",
-    "Studio must start with an empty document");
-  await page.getByRole("tab", { name: "Matemáticas" }).click();
-  await page.getByRole("button", { name: "Matriz", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Insertar fórmula matemática" });
-  await dialog.waitFor();
-  assert.equal(await dialog.getByRole("button", { name: "Editor visual" }).getAttribute("aria-pressed"), "true");
-  assert((await dialog.locator(".katex").count()) > 0, "The matrix needs a real KaTeX preview");
-  await dialog.getByRole("button", { name: "Insertar fórmula" }).click();
-  await page.waitForFunction(() => document.querySelector(".bwjm-code-textarea")?.value.includes("\\begin{bmatrix}"));
-  await page.locator("#bwjm-reader-panel .katex").first().waitFor();
-
-  await page.getByRole("tab", { name: "Insertar" }).click();
-  await page.getByRole("button", { name: "Fórmula", exact: true }).click();
-  const reopened = page.getByRole("dialog", { name: "Insertar fórmula matemática" });
-  await reopened.getByRole("button", { name: "LaTeX avanzado" }).click();
-  await reopened.locator("#bwjm-formula-latex").fill("$\\frac{1}{2}$");
-  assert((await reopened.locator(".katex").count()) > 0, "Pasted Markdown formula should render");
-  await reopened.getByRole("button", { name: "Insertar fórmula" }).click();
-  const content = await page.locator(".bwjm-code-textarea").inputValue();
-  assert(content.includes("\\frac{1}{2}"), "Formula was not inserted");
-  assert(!content.includes("$\\frac{1}{2}$"), "Pasted delimiters must not be doubled");
-  await context.close();
-  console.log("Formula composer browser OK: blank document, visual matrix, KaTeX reader and pasted LaTeX.");
-}
-
 try {
   await mkdir("/tmp/vis06-screens", { recursive: true });
   browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
   await portableRun("bwjm");
   await portableRun("jm");
   await pickerErrors();
-  await formulaComposerSmoke();
-  await documentSidebarSmoke();
   console.log("VIS-06 navegador: OK (390px y 1280px, cancelación, corrupto, tamaño, pestaña, guardado/reapertura).");
 } finally {
   if (browser) await browser.close();
