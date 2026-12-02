@@ -28,6 +28,7 @@ export interface StudioCommandContext {
   onSaveFile: () => void;
   onExportHtml: () => void;
   onExportPdf: () => void;
+  onExportMarkdown?: () => void;
   onOpenFormulaModal: () => void;
   onOpenGraphModal: () => void;
   onPickLocalImage: () => void;
@@ -80,6 +81,16 @@ export function buildStudioCommands(ctx: StudioCommandContext): CommandItem[] {
       shortcut: "Ctrl+P",
       action: ctx.onExportPdf,
     },
+    ...(ctx.onExportMarkdown
+      ? [
+          {
+            id: "export-markdown",
+            title: "Exportar Markdown Portable + Assets (.zip)",
+            category: "Archivo" as const,
+            action: ctx.onExportMarkdown,
+          },
+        ]
+      : []),
     {
       id: "format-h1",
       title: "Título 1",

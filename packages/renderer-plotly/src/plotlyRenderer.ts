@@ -137,6 +137,15 @@ export interface PlotlyApi {
   relayout(element: HTMLElement, update: object): Promise<unknown>;
   purge(element: HTMLElement): void;
   Plots: { resize(element: HTMLElement): void };
+  toImage?(
+    element: HTMLElement,
+    options: {
+      format: "png" | "svg" | "jpeg" | "webp";
+      width?: number;
+      height?: number;
+      scale?: number;
+    },
+  ): Promise<string>;
 }
 
 type PlotlyFrameVector = {
@@ -214,6 +223,99 @@ export function preloadPlotly(): Promise<void> {
   return importPlotlySingleton()
     .then(() => undefined)
     .catch(() => undefined);
+}
+
+export interface SerializedPlotlyFigure {
+  data: unknown[];
+  layout: Record<string, unknown>;
+  config: Record<string, unknown>;
+}
+
+/**
+ * Extrae una copia serializable segura (JSON) de la configuración { data, layout, config }
+ * de un elemento Plotly activo para exportación HTML interactiva.
+ */
+export function extractPlotlyFigureSpec(
+  plotElement: HTMLElement,
+): SerializedPlotlyFigure | null {
+  const candidate = plotElement as unknown as {
+    data?: unknown;
+    layout?: unknown;
+    _context?: unknown;
+  };
+  if (!Array.isArray(candidate.data) || candidate.data.length === 0) {
+    return null;
+  }
+  try {
+    const safeClone = <T>(value: T): T =>
+      JSON.parse(
+        JSON.stringify(value, (_key, val) =>
+          typeof val === "function" || typeof val === "symbol" ? undefined : val,
+        ),
+      ) as T;
+    const rawLayout =
+      candidate.layout && typeof candidate.layout === "object"
+        ? (candidate.layout as Record<string, unknown>)
+        : {};
+    const layoutCopy = safeClone(rawLayout);
+    delete layoutCopy.width;
+    delete layoutCopy.height;
+    return {
+      data: safeClone(candidate.data),
+      layout: { ...layoutCopy, autosize: true },
+      config: {
+        responsive: true,
+        displayModeBar: true,
+        displaylogo: false,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Captura una imagen PNG de alta resolución (2x por defecto) de una gráfica Plotly
+ * (incluyendo escenas WebGL 3D + ejes + leyendas SVG) usando Plotly.toImage.
+ */
+export async function capturePlotlySnapshot(
+  plotElement: HTMLElement,
+  options?: { width?: number; height?: number; scale?: number },
+): Promise<string | null> {
+  const rect = plotElement.getBoundingClientRect?.();
+  const width = Math.max(320, Math.round(options?.width ?? (rect?.width || 720)));
+  const height = Math.max(240, Math.round(options?.height ?? (rect?.height || 420)));
+  const scale = options?.scale ?? 2;
+
+  try {
+    const plotly = cachedPlotly ?? (await importPlotlySingleton());
+    if (typeof plotly.toImage === "function") {
+      const dataUrl = await plotly.toImage(plotElement, {
+        format: "png",
+        width,
+        height,
+        scale,
+      });
+      if (typeof dataUrl === "string" && dataUrl.startsWith("data:image/")) {
+        return dataUrl;
+      }
+    }
+  } catch {
+    // Continuar con fallback de canvas directo si Plotly.toImage falla
+  }
+
+  const canvas = plotElement.querySelector?.("canvas");
+  if (canvas && typeof canvas.toDataURL === "function") {
+    try {
+      const fallbackUrl = canvas.toDataURL("image/png");
+      if (fallbackUrl && fallbackUrl.startsWith("data:image/")) {
+        return fallbackUrl;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 /**

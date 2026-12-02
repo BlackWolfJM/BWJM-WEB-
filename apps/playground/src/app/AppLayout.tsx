@@ -39,6 +39,7 @@ export interface AppLayoutProps {
   onSaveFile: () => void;
   onExportHtml: () => void;
   onExportPdf: () => void;
+  onExportMarkdown: () => void;
   onOpenFormulaModal: () => void;
   onPickImage: () => void;
   onOpenGraphModal: () => void;
@@ -92,6 +93,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onSaveFile,
   onExportHtml,
   onExportPdf,
+  onExportMarkdown,
   onOpenFormulaModal,
   onPickImage,
   onOpenGraphModal,
@@ -178,6 +180,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         onSaveFile={onSaveFile}
         onExportHtml={onExportHtml}
         onExportPdf={onExportPdf}
+        onExportMarkdown={onExportMarkdown}
         onOpenFormulaModal={onOpenFormulaModal}
         onPickImage={onPickImage}
         onOpenGraphModal={onOpenGraphModal}

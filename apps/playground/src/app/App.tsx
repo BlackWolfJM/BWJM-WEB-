@@ -25,6 +25,7 @@ import {
   type DocumentInsertSnapshot,
 } from "../modules/archivo/documentos.js";
 import { exportarDocumentoHTML } from "../modules/archivo/exportarHTML.js";
+import { exportarDocumentoMarkdown } from "../modules/archivo/exportarMarkdown.js";
 import { exportarDocumentoPDF } from "../modules/archivo/exportarPDF.js";
 import { guardarArchivoBWJM } from "../modules/archivo/guardarArchivo.js";
 import {
@@ -260,11 +261,15 @@ export function App() {
   };
 
   const handleExportHtml = () => {
-    exportarDocumentoHTML(filename, sheetRef.current, markdownReaderStyles);
+    void exportarDocumentoHTML(filename, sheetRef.current, markdownReaderStyles);
   };
 
   const handleExportPdf = () => {
-    exportarDocumentoPDF(filename, sheetRef.current, markdownReaderStyles);
+    void exportarDocumentoPDF(filename, sheetRef.current, markdownReaderStyles);
+  };
+
+  const handleExportMarkdown = () => {
+    void exportarDocumentoMarkdown(filename, markdown, sheetRef.current);
   };
 
   const pickLocalImage = () => {
@@ -498,6 +503,7 @@ export function App() {
     onSaveFile: handleSaveFile,
     onExportHtml: handleExportHtml,
     onExportPdf: handleExportPdf,
+    onExportMarkdown: handleExportMarkdown,
     onOpenFormulaModal: () => setIsFormulaModalOpen(true),
     onOpenGraphModal: () => setIsGraphModalOpen(true),
     onPickLocalImage: pickLocalImage,
@@ -548,6 +554,7 @@ export function App() {
       onSaveFile={handleSaveFile}
       onExportHtml={handleExportHtml}
       onExportPdf={handleExportPdf}
+      onExportMarkdown={handleExportMarkdown}
       onOpenFormulaModal={() => setIsFormulaModalOpen(true)}
       onPickImage={pickLocalImage}
       onOpenGraphModal={() => setIsGraphModalOpen(true)}

@@ -1,5 +1,22 @@
-import { PlotlyRenderer, preloadPlotly } from "./plotlyRenderer.js";
+import {
+  PlotlyRenderer,
+  capturePlotlySnapshot,
+  extractPlotlyFigureSpec,
+  preloadPlotly,
+  type SerializedPlotlyFigure,
+} from "./plotlyRenderer.js";
 
-// Re-export the Plotly renderer
-export { PlotlyRenderer, preloadPlotly };
-export default { PlotlyRenderer, preloadPlotly };
+// Re-export the Plotly renderer and export helpers
+export {
+  PlotlyRenderer,
+  capturePlotlySnapshot,
+  extractPlotlyFigureSpec,
+  preloadPlotly,
+  type SerializedPlotlyFigure,
+};
+export default {
+  PlotlyRenderer,
+  capturePlotlySnapshot,
+  extractPlotlyFigureSpec,
+  preloadPlotly,
+};

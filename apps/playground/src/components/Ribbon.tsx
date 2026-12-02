@@ -18,6 +18,7 @@ export type RibbonAction =
   | "save"
   | "export-html"
   | "export-pdf"
+  | "export-markdown"
   | "h1"
   | "h2"
   | "h3"
@@ -79,6 +80,7 @@ export const RIBBON_GROUPS: Record<RibbonTab, readonly RibbonGroup[]> = {
         item("save", "Guardar", "Ctrl+S"),
         item("export-html", "Exportar HTML"),
         item("export-pdf", "Generar PDF", "Ctrl+P"),
+        item("export-markdown", "Exportar MD"),
       ],
     },
   ],
@@ -170,6 +172,7 @@ export interface RibbonProps {
   onSaveFile: () => void;
   onExportHtml: () => void;
   onExportPdf: () => void;
+  onExportMarkdown: () => void;
   onOpenFormulaModal: () => void;
   onPickImage: () => void;
   onOpenGraphModal: () => void;
@@ -193,6 +196,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   onSaveFile,
   onExportHtml,
   onExportPdf,
+  onExportMarkdown,
   onOpenFormulaModal,
   onPickImage,
   onOpenGraphModal,
@@ -268,6 +272,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
               onSave={onSaveFile}
               onExportHtml={onExportHtml}
               onExportPdf={onExportPdf}
+              onExportMarkdown={onExportMarkdown}
             />
           )}
           {tab === "Inicio" && <Inicio editorController={editorController} />}

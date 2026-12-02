@@ -1,3 +1,4 @@
+import { capturePlotlySnapshot } from "@mathmd/renderer-plotly";
 import { escapeHtml } from "./exportarHTML.js";
 
 /**
@@ -15,23 +16,18 @@ export function getPdfFilename(filename: string): string {
   return `${getPdfDocumentTitle(filename)}.pdf`;
 }
 
-/**
- * Serializa el contenido de la hoja científica (.bwjm-sheet) para exportación a PDF:
- * - Convierte elementos <canvas> (ej. superficies 3D / WebGL de Plotly) en imágenes PNG estáticas
- *   para que aparezcan nítidas en el PDF impreso.
- * - Elimina controles interactivos exclusivos de edición (menú "Personalizar gráfica").
- */
-export function serializeSheetForPdf(sheetElement: HTMLElement | null): string {
-  if (!sheetElement) return "";
-
-  const clone = sheetElement.cloneNode(true) as HTMLElement;
-
-  // Eliminar paneles desplegables de configuración interactiva
+function stripEditorControls(clone: HTMLElement): void {
   clone
-    .querySelectorAll(".bwjm-graph-settings")
+    .querySelectorAll(
+      ".bwjm-graph-settings, .bwjm-export-svg, .modebar, .modebar-container, .bwjm-inline-playback",
+    )
     .forEach((node) => node.parentNode?.removeChild(node));
+}
 
-  // Rasterizar cualquier <canvas> (como escenas 3D WebGL) hacia <img> en el clon
+function rasterizeRemainingCanvases(
+  sheetElement: HTMLElement,
+  clone: HTMLElement,
+): void {
   const originalCanvases = sheetElement.querySelectorAll("canvas");
   const clonedCanvases = clone.querySelectorAll("canvas");
 
@@ -42,6 +38,7 @@ export function serializeSheetForPdf(sheetElement: HTMLElement | null): string {
       const dataUrl = origCanvas.toDataURL("image/png");
       if (dataUrl && dataUrl.startsWith("data:image/")) {
         const img = origCanvas.ownerDocument.createElement("img");
+        img.className = "bwjm-pdf-plot-img";
         img.src = dataUrl;
         img.alt = "Gráfica científica";
         img.style.maxWidth = "100%";
@@ -54,7 +51,56 @@ export function serializeSheetForPdf(sheetElement: HTMLElement | null): string {
       // Si el canvas no permite lectura, se conserva el nodo original
     }
   });
+}
 
+/**
+ * Serialización síncrona rápida de la hoja científica (.bwjm-sheet) para pruebas y fallback.
+ */
+export function serializeSheetForPdf(sheetElement: HTMLElement | null): string {
+  if (!sheetElement) return "";
+
+  const clone = sheetElement.cloneNode(true) as HTMLElement;
+  stripEditorControls(clone);
+  rasterizeRemainingCanvases(sheetElement, clone);
+  return clone.innerHTML;
+}
+
+/**
+ * Serializa la hoja científica para PDF capturando primero todas las gráficas Plotly 3D/2D
+ * con Plotly.toImage() a resolución 2x (evita WebGL transparente/en blanco y preserva leyendas y ejes).
+ */
+export async function serializeSheetForPdfAsync(
+  sheetElement: HTMLElement | null,
+): Promise<string> {
+  if (!sheetElement) return "";
+
+  const clone = sheetElement.cloneNode(true) as HTMLElement;
+  stripEditorControls(clone);
+
+  const livePlots = Array.from(sheetElement.querySelectorAll<HTMLElement>(".js-plotly-plot"));
+  const clonedPlots = Array.from(clone.querySelectorAll<HTMLElement>(".js-plotly-plot"));
+
+  for (let i = 0; i < livePlots.length; i++) {
+    const livePlot = livePlots[i];
+    const targetPlot = clonedPlots[i];
+    if (!livePlot || !targetPlot || !targetPlot.parentNode) continue;
+
+    const dataUrl = await capturePlotlySnapshot(livePlot, { scale: 2 });
+    if (dataUrl) {
+      const img = livePlot.ownerDocument.createElement("img");
+      img.className = "bwjm-pdf-plot-img";
+      img.src = dataUrl;
+      img.alt = "Gráfica científica 3D";
+      img.style.width = "100%";
+      img.style.maxWidth = "100%";
+      img.style.height = "auto";
+      img.style.display = "block";
+      img.style.margin = "0 auto";
+      targetPlot.parentNode.replaceChild(img, targetPlot);
+    }
+  }
+
+  rasterizeRemainingCanvases(sheetElement, clone);
   return clone.innerHTML;
 }
 
@@ -111,6 +157,7 @@ export function buildPrintablePdfHtml(
     .math-display-box,
     .bwjm-node-card,
     .bwjm-svg-plot,
+    .bwjm-pdf-plot-img,
     figure,
     table,
     pre,
@@ -133,12 +180,15 @@ export function buildPrintablePdfHtml(
     }
     .bwjm-svg-plot > svg,
     .js-plotly-plot svg,
+    .bwjm-pdf-plot-img,
     img {
       display: block;
       max-inline-size: 100% !important;
       block-size: auto !important;
     }
     .bwjm-graph-settings,
+    .bwjm-export-svg,
+    .bwjm-inline-playback,
     .modebar,
     .modebar-container {
       display: none !important;
@@ -166,16 +216,40 @@ function collectHeadStyles(doc: Document): string {
   return tags.join("\n");
 }
 
+async function waitForPrintAssets(doc: Document): Promise<void> {
+  const fontsReady =
+    "fonts" in doc && doc.fonts && "ready" in doc.fonts
+      ? doc.fonts.ready.catch(() => undefined)
+      : Promise.resolve();
+  const images = Array.from(doc.querySelectorAll("img"));
+  const imagesReady = Promise.all(
+    images.map((img) => {
+      if (typeof img.decode === "function") {
+        return img.decode().catch(() => undefined);
+      }
+      if (img.complete) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        img.addEventListener("load", () => resolve(), { once: true });
+        img.addEventListener("error", () => resolve(), { once: true });
+      });
+    }),
+  );
+  await Promise.race([
+    Promise.all([fontsReady, imagesReady]),
+    new Promise((resolve) => window.setTimeout(resolve, 2500)),
+  ]);
+}
+
 /**
- * Genera el PDF del documento científico activo abriendo el motor nativo de impresión/PDF
- * dentro de un iframe aislado con formato editorial A4.
+ * Genera el PDF del documento científico activo rasterizando primero las gráficas 3D WebGL
+ * con Plotly.toImage (2x) y esperando fuentes KaTeX e imágenes antes de abrir el diálogo de impresión.
  */
-export function exportarDocumentoPDF(
+export async function exportarDocumentoPDF(
   filename: string,
   sheetElement: HTMLElement | null,
   readerStyles: string,
-): void {
-  const renderedBody = serializeSheetForPdf(sheetElement);
+): Promise<void> {
+  const renderedBody = await serializeSheetForPdfAsync(sheetElement);
   const extraHeadHtml = collectHeadStyles(window.document);
   const html = buildPrintablePdfHtml(
     filename,
@@ -208,18 +282,20 @@ export function exportarDocumentoPDF(
 
   iframe.onload = () => {
     const printWin = iframe.contentWindow;
-    if (!printWin) {
+    const printDoc = iframe.contentDocument ?? printWin?.document;
+    if (!printWin || !printDoc) {
       cleanup();
       return;
     }
-    // Esperar un frame para asegurar que fuentes KaTeX e imágenes rasterizadas estén listas
-    window.requestAnimationFrame(() => {
-      try {
-        printWin.focus();
-        printWin.print();
-      } finally {
-        window.setTimeout(cleanup, 1000);
-      }
+    void waitForPrintAssets(printDoc).then(() => {
+      window.requestAnimationFrame(() => {
+        try {
+          printWin.focus();
+          printWin.print();
+        } finally {
+          window.setTimeout(cleanup, 1200);
+        }
+      });
     });
   };
 
