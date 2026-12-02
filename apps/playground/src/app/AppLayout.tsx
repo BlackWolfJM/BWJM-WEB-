@@ -130,7 +130,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         <div className="bwjm-studio-brand">
           <span className="bwjm-studio-mark" title="BWJM">
             <img
-              src="/bwjm-wolf-icon.jpg"
+              src={`${import.meta.env.BASE_URL}bwjm-wolf-icon.jpg`}
               alt="Icono BWJM"
               className="bwjm-studio-mark-img"
             />

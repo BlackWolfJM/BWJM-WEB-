@@ -1,5 +1,5 @@
-import { PlotlyRenderer } from "./plotlyRenderer.js";
+import { PlotlyRenderer, preloadPlotly } from "./plotlyRenderer.js";
 
 // Re-export the Plotly renderer
-export { PlotlyRenderer };
-export default { PlotlyRenderer };
+export { PlotlyRenderer, preloadPlotly };
+export default { PlotlyRenderer, preloadPlotly };

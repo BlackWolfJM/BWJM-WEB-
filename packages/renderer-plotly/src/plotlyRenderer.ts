@@ -184,6 +184,38 @@ type PlotlyRenderNode = (Exclude<MathMDNode, { type: "frame" }> | PlotlyFrameNod
 let cachedPlotly: PlotlyApi | null = null;
 let cachedPlotlyPromise: Promise<PlotlyApi> | null = null;
 
+function importPlotlySingleton(): Promise<PlotlyApi> {
+  if (cachedPlotly) {
+    return Promise.resolve(cachedPlotly);
+  }
+  if (!cachedPlotlyPromise) {
+    cachedPlotlyPromise = import("plotly.js-dist-min")
+      .then((module) => {
+        const api = (module as unknown as { default?: PlotlyApi }).default ?? (module as unknown as PlotlyApi);
+        if (!api || typeof api.newPlot !== "function") {
+          throw new Error("Módulo de Plotly inválido o incompleto.");
+        }
+        cachedPlotly = api;
+        return api;
+      })
+      .catch((error) => {
+        cachedPlotlyPromise = null;
+        throw error;
+      });
+  }
+  return cachedPlotlyPromise;
+}
+
+/**
+ * Precarga el motor Plotly 3D en segundo plano para evitar esperas en la primera
+ * gráfica 3D y prevenir errores de chunk obsoleto tras despliegues en GitHub Pages.
+ */
+export function preloadPlotly(): Promise<void> {
+  return importPlotlySingleton()
+    .then(() => undefined)
+    .catch(() => undefined);
+}
+
 /**
  * Plotly Renderer for MathMD 3D visualizations
  * Handles surface3d blocks
@@ -4653,24 +4685,61 @@ export class PlotlyRenderer {
     if (cachedPlotly) {
       return Promise.resolve(cachedPlotly);
     }
-    if (!cachedPlotlyPromise) {
-      cachedPlotlyPromise = import("plotly.js-dist-min").then((module) => {
-        cachedPlotly = module.default;
-        return cachedPlotly;
-      });
-    }
     if (!this.plotlyPromise) {
-      this.plotlyPromise = cachedPlotlyPromise;
+      this.plotlyPromise = importPlotlySingleton().catch((error) => {
+        this.plotlyPromise = null;
+        throw error;
+      });
     }
     return this.plotlyPromise;
   }
 
+  private renderFallbackStatus(message: string, allowReload = false): void {
+    if (this.destroyed || typeof document === "undefined") return;
+    this.hasPlot = false;
+    this.plotlyDiv.replaceChildren?.();
+    const box = document.createElement("div");
+    box.setAttribute?.("role", "status");
+    box.style.cssText =
+      "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;min-height:200px;padding:18px;text-align:center;color:#475569;font-family:system-ui,-apple-system,sans-serif;font-size:0.88rem;line-height:1.45;background:rgba(148,163,184,0.08);border:1px dashed rgba(100,116,139,0.35);border-radius:8px;box-sizing:border-box;";
+    const text = document.createElement("p");
+    text.style.margin = "0";
+    text.textContent = message;
+    box.appendChild?.(text);
+    if (allowReload && typeof window !== "undefined") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Recargar página";
+      btn.style.cssText =
+        "cursor:pointer;padding:6px 12px;border-radius:6px;border:1px solid #0284c7;background:#0284c7;color:#ffffff;font-size:0.82rem;font-weight:600;";
+      btn.addEventListener?.("click", () => window.location.reload());
+      box.appendChild?.(btn);
+    }
+    this.plotlyDiv.appendChild?.(box);
+  }
+
   private applyPlot(plotly: PlotlyApi): void {
+    const handlePlotError = (error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error ?? "");
+      const isWebgl = /webgl|context/i.test(detail);
+      this.renderFallbackStatus(
+        isWebgl
+          ? "Tu navegador bloqueó WebGL para esta gráfica 3D. En Brave, haz clic en el icono del león (Escudos) y desactiva el bloqueo estricto de huellas digitales para este sitio, o activa la aceleración gráfica."
+          : `No se pudo renderizar la gráfica 3D (${detail || "error de motor gráfico"}).`,
+        !isWebgl,
+      );
+    };
+
     if (this.hasPlot) {
-      void plotly.react(this.plotlyDiv, this.data, this.layout, this.config);
+      Promise.resolve(plotly.react(this.plotlyDiv, this.data, this.layout, this.config)).catch(
+        handlePlotError,
+      );
     } else {
+      this.plotlyDiv.replaceChildren?.();
       this.hasPlot = true;
-      void plotly.newPlot(this.plotlyDiv, this.data, this.layout, this.config);
+      Promise.resolve(plotly.newPlot(this.plotlyDiv, this.data, this.layout, this.config)).catch(
+        handlePlotError,
+      );
     }
   }
 
@@ -4680,10 +4749,25 @@ export class PlotlyRenderer {
       return;
     }
 
-    void this.loadPlotly().then((plotly) => {
-      this.plotly = plotly;
-      if (!this.destroyed) this.applyPlot(plotly);
-    });
+    if (typeof document !== "undefined" && (this.plotlyDiv.childElementCount ?? 0) === 0) {
+      const loading = document.createElement("div");
+      loading.style.cssText =
+        "display:flex;align-items:center;justify-content:center;height:100%;min-height:180px;color:#64748b;font-family:system-ui,-apple-system,sans-serif;font-size:0.86rem;";
+      loading.textContent = "Cargando motor gráfico 3D…";
+      this.plotlyDiv.appendChild?.(loading);
+    }
+
+    void this.loadPlotly()
+      .then((plotly) => {
+        this.plotly = plotly;
+        if (!this.destroyed) this.applyPlot(plotly);
+      })
+      .catch(() => {
+        this.renderFallbackStatus(
+          "No se pudo cargar el motor gráfico 3D (puede haberse publicado una versión nueva de BWJM Web). Recarga la página con Ctrl + Shift + R.",
+          true,
+        );
+      });
   }
   
   /**

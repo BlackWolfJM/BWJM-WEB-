@@ -7,6 +7,7 @@ import React, {
   type ChangeEvent,
 } from "react";
 import { parseMarkdown, parseMathMDWithMarkdown } from "@mathmd/parser";
+import { preloadPlotly } from "@mathmd/renderer-plotly";
 import { CommandPalette } from "../CommandPalette.js";
 import { compactImageEditor } from "../compactImageEditor.js";
 import { extractDocumentOutline, type OutlineItem } from "../components/Sidebar.js";
@@ -143,6 +144,14 @@ export function App() {
         ?.focus();
     }
   };
+
+  // Precarga en segundo plano del motor Plotly 3D para evitar esperas y chunks obsoletos en GitHub Pages
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void preloadPlotly();
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Auto-persistencia de borrador
   useEffect(() => {
