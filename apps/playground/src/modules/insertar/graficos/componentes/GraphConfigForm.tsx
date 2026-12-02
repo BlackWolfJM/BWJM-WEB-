@@ -129,7 +129,13 @@ export const GraphConfigForm: React.FC<GraphConfigFormProps> = ({
         }
         if (field.kind === "checkbox") {
           return (
-            <label key={field.key} className="bwjm-modal-field">
+            <label
+              key={field.key}
+              className={
+                "bwjm-modal-field bwjm-modal-checkbox" +
+                (field.fullWidth ? " full-width" : "")
+              }
+            >
               <input
                 type="checkbox"
                 checked={config[field.key] === true}

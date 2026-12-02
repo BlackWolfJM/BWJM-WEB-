@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { extractFreeParameters } from "@mathmd/math";
 import { ChartKindIcon } from "../../../ChartKindIcon.js";
 import { IconBarChart, IconCheck, IconX } from "../../../icons.js";
@@ -88,6 +88,63 @@ export const graphRegistry = new GraphModuleRegistry()
 
 export const chartKinds = graphRegistry.getKindsTuple();
 
+const GRAPH_CATEGORIES: ReadonlyArray<{
+  readonly title: string;
+  readonly ids: ReadonlyArray<string>;
+}> = [
+  {
+    title: "Funciones y curvas 2D",
+    ids: ["plot2d", "conics", "parametric2d", "polar2d", "contour", "point3d"],
+  },
+  {
+    title: "Vectores y campos",
+    ids: ["vector2d", "vector3d", "crossproduct", "vectorfield2d", "field", "flow2d"],
+  },
+  {
+    title: "Geometría en ℝ³",
+    ids: [
+      "line3d",
+      "plane3d",
+      "anglebetweenlines",
+      "anglebetweenplanes",
+      "lineplaneangle",
+      "pointplanedistance",
+      "pointlinedistance",
+      "linesdistance",
+      "quadric3d",
+      "coord3d",
+    ],
+  },
+  {
+    title: "Cálculo multivariable",
+    ids: ["surface3d", "curve3d", "limit2d", "gradient", "tangentplane", "hessian3d", "lagrange"],
+  },
+  {
+    title: "Integrales y teoremas",
+    ids: [
+      "doubleintegral3d",
+      "jacobian2d",
+      "lineintegral",
+      "parametricsurface",
+      "vectortheorem3d",
+      "calculus",
+      "riemann",
+    ],
+  },
+  {
+    title: "Laboratorio y controles",
+    ids: ["experiment", "slider"],
+  },
+];
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
 export interface GraficosModalProps {
   isOpen: boolean;
   documentVariables: readonly string[];
@@ -103,6 +160,8 @@ export const GraficosModal: React.FC<GraficosModalProps> = ({
 }) => {
   const modules = graphRegistry.getAll();
   const [selectedId, setSelectedId] = useState<string>(modules[0].id);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const configPaneRef = useRef<HTMLDivElement>(null);
   const [configs, setConfigs] = useState<Record<string, any>>(() =>
     Object.fromEntries(modules.map((mod) => [mod.id, mod.defaultConfig()])),
   );
@@ -110,11 +169,58 @@ export const GraficosModal: React.FC<GraficosModalProps> = ({
     Record<string, Record<string, string>>
   >({});
 
+  const groupedModules = useMemo(() => {
+    const normalized = normalizeSearch(searchQuery);
+    const byId = new Map(modules.map((m) => [m.id, m]));
+    const assigned = new Set<string>();
+    const groups: Array<{ title: string; items: GraphModule<any>[] }> = [];
+
+    for (const cat of GRAPH_CATEGORIES) {
+      const items: GraphModule<any>[] = [];
+      for (const id of cat.ids) {
+        const mod = byId.get(id);
+        if (!mod) continue;
+        assigned.add(id);
+        if (
+          !normalized ||
+          normalizeSearch(mod.label).includes(normalized) ||
+          normalizeSearch(mod.id).includes(normalized) ||
+          normalizeSearch(cat.title).includes(normalized)
+        ) {
+          items.push(mod);
+        }
+      }
+      if (items.length > 0) {
+        groups.push({ title: cat.title, items });
+      }
+    }
+
+    const remaining = modules.filter(
+      (mod) =>
+        !assigned.has(mod.id) &&
+        (!normalized ||
+          normalizeSearch(mod.label).includes(normalized) ||
+          normalizeSearch(mod.id).includes(normalized)),
+    );
+    if (remaining.length > 0) {
+      groups.push({ title: "Otras gráficas", items: remaining });
+    }
+    return groups;
+  }, [modules, searchQuery]);
+
   if (!isOpen) return null;
 
   const activeModule: GraphModule<any> =
     graphRegistry.get(selectedId) ?? modules[0];
+  const activeCategoryTitle =
+    GRAPH_CATEGORIES.find((cat) => cat.ids.includes(activeModule.id))?.title ??
+    "Gráficas";
   const activeConfig = configs[activeModule.id] ?? activeModule.defaultConfig();
+
+  const handleSelectModule = (id: string) => {
+    setSelectedId(id);
+    configPaneRef.current?.scrollTo({ top: 0 });
+  };
 
   const updateActiveConfig = (nextConfig: any) => {
     setConfigs((prev) => ({ ...prev, [activeModule.id]: nextConfig }));
@@ -201,88 +307,127 @@ export const GraficosModal: React.FC<GraficosModalProps> = ({
           </button>
         </div>
 
-        <div className="bwjm-modal-body">
-          <div
-            className="bwjm-tabs-bar"
-            role="group"
-            aria-label="Tipo de gráfica"
-          >
-            {modules.map((mod) => (
-              <button
-                key={mod.id}
-                type="button"
-                className={
-                  "bwjm-tab-item" + (activeModule.id === mod.id ? " active" : "")
-                }
-                aria-pressed={activeModule.id === mod.id}
-                onClick={() => setSelectedId(mod.id)}
-              >
-                <ChartKindIcon kind={mod.iconKind} />
-                <span>{mod.label}</span>
-              </button>
-            ))}
-          </div>
+        <div className="bwjm-modal-body bwjm-chart-split-body">
+          <aside className="bwjm-chart-sidebar" aria-label="Catálogo de gráficas">
+            <div className="bwjm-chart-sidebar-search">
+              <input
+                type="search"
+                className="bwjm-modal-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Buscar gráfica (${modules.length})…`}
+                aria-label="Filtrar tipos de gráfica"
+              />
+            </div>
 
-          <GraphConfigForm
-            module={activeModule}
-            config={activeConfig}
-            onChange={updateActiveConfig}
-            onClose={onClose}
-            onDirectInsert={(block) => {
-              onInsert(block);
-              onClose();
-            }}
-          />
+            <div
+              className="bwjm-tabs-bar"
+              role="group"
+              aria-label="Tipo de gráfica"
+            >
+              {groupedModules.length === 0 ? (
+                <p className="bwjm-chart-sidebar-empty">
+                  Sin coincidencias para &ldquo;{searchQuery}&rdquo;.
+                </p>
+              ) : (
+                groupedModules.map((group) => (
+                  <div key={group.title} className="bwjm-chart-sidebar-group">
+                    <div className="bwjm-chart-sidebar-heading">
+                      {group.title}
+                    </div>
+                    {group.items.map((mod) => (
+                      <button
+                        key={mod.id}
+                        type="button"
+                        className={
+                          "bwjm-tab-item" +
+                          (activeModule.id === mod.id ? " active" : "")
+                        }
+                        aria-pressed={activeModule.id === mod.id}
+                        onClick={() => handleSelectModule(mod.id)}
+                      >
+                        <ChartKindIcon kind={mod.iconKind} />
+                        <span>{mod.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))
+              )}
+            </div>
+          </aside>
 
-          {activeModule.showsDomainPiHelp && (
-            <p id="bwjm-curve-domain-help" className="bwjm-chart-domain-help">
-              Admite π, 2pi y π/2.
-            </p>
-          )}
-
-          {coefficients.length > 0 && (
-            <fieldset className="bwjm-chart-coefficients">
-              <legend>Coeficientes</legend>
-              <div className="bwjm-modal-grid">
-                {coefficients.map(({ name, text }) => (
-                  <label key={name} className="bwjm-modal-field">
-                    <span className="bwjm-modal-label">{name}</span>
-                    <input
-                      type="number"
-                      step="any"
-                      className="bwjm-modal-input"
-                      value={text}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setCoefficientValues((previous) => ({
-                          ...previous,
-                          [activeModule.id]: {
-                            ...previous[activeModule.id],
-                            [name]: value,
-                          },
-                        }));
-                      }}
-                    />
-                  </label>
-                ))}
+          <div className="bwjm-chart-config-pane" ref={configPaneRef}>
+            <div className="bwjm-chart-pane-heading">
+              <ChartKindIcon kind={activeModule.iconKind} />
+              <div className="bwjm-chart-pane-heading-text">
+                <span className="bwjm-chart-pane-category">
+                  {activeCategoryTitle}
+                </span>
+                <h3>{activeModule.label}</h3>
               </div>
-            </fieldset>
-          )}
+            </div>
 
-          {error && (
-            <p role="alert" className="bwjm-calculus-error">
-              {error}
-            </p>
-          )}
+            <GraphConfigForm
+              module={activeModule}
+              config={activeConfig}
+              onChange={updateActiveConfig}
+              onClose={onClose}
+              onDirectInsert={(block) => {
+                onInsert(block);
+                onClose();
+              }}
+            />
 
-          {!activeModule.usesCustomFooter && (
-            <details className="bwjm-chart-source">
-              <summary>Ver código .bwjm</summary>
-              <pre className="bwjm-code-preview">
-                <code>{generatedCode}</code>
-              </pre>
-            </details>
-          )}
+            {activeModule.showsDomainPiHelp && (
+              <p id="bwjm-curve-domain-help" className="bwjm-chart-domain-help">
+                Admite π, 2pi y π/2.
+              </p>
+            )}
+
+            {coefficients.length > 0 && (
+              <fieldset className="bwjm-chart-coefficients">
+                <legend>Coeficientes</legend>
+                <div className="bwjm-modal-grid">
+                  {coefficients.map(({ name, text }) => (
+                    <label key={name} className="bwjm-modal-field">
+                      <span className="bwjm-modal-label">{name}</span>
+                      <input
+                        type="number"
+                        step="any"
+                        className="bwjm-modal-input"
+                        value={text}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setCoefficientValues((previous) => ({
+                            ...previous,
+                            [activeModule.id]: {
+                              ...previous[activeModule.id],
+                              [name]: value,
+                            },
+                          }));
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {error && (
+              <p role="alert" className="bwjm-calculus-error">
+                {error}
+              </p>
+            )}
+
+            {!activeModule.usesCustomFooter && (
+              <details className="bwjm-chart-source">
+                <summary>Ver código .bwjm</summary>
+                <pre className="bwjm-code-preview">
+                  <code>{generatedCode}</code>
+                </pre>
+              </details>
+            )}
+          </div>
         </div>
 
         {activeModule.id !== "conics" && (
