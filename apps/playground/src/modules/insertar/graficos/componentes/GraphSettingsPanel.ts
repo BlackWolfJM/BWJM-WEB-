@@ -413,7 +413,7 @@ export function createGraphSettingsPanel({
 
   const details = document.createElement("details");
   details.className = "bwjm-graph-settings";
-  const settingsKey = node.type + ":" + node.range.start.offset;
+  const settingsKey = node.type + ":" + node.id;
   details.open = openGraphSettings.has(settingsKey);
   const summary = document.createElement("summary");
   summary.textContent = "Personalizar gráfica";
@@ -514,7 +514,7 @@ export function createGraphSettingsPanel({
                 ].includes(key)
               : ["showCenter", "showEquation"].includes(key)
         : node.type === "crossproduct"
-          ? ["showPlane", "showNormal", "showArea"].includes(key)
+          ? ["showPlane", "showNormal", "showArea", "showSteps"].includes(key)
           : key === "showSteps" ||
             (key === "grid" && (node.type === "plot2d" || node.type === "contour")) ||
             (key === "showLabels" && node.type === "contour") ||

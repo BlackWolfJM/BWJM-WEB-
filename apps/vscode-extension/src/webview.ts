@@ -364,16 +364,27 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
 
 if (IS_EMBED_IFRAME) {
   let lastRoHeight = 0;
+  let roDebounce = 0;
+  let roRaf = 0;
+  const sendCoalescedHeight = () => {
+    if (roDebounce) window.clearTimeout(roDebounce);
+    roDebounce = window.setTimeout(() => {
+      roDebounce = 0;
+      if (roRaf) cancelAnimationFrame(roRaf);
+      roRaf = requestAnimationFrame(() => {
+        roRaf = 0;
+        const stageEl = document.getElementById("bwjm-embed-stage");
+        if (!stageEl) return;
+        const height = Math.max(240, Math.ceil(stageEl.getBoundingClientRect().height));
+        if (Math.abs(height - lastRoHeight) >= 2) {
+          lastRoHeight = height;
+          window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
+        }
+      });
+    }, 50);
+  };
   if (typeof ResizeObserver === "function") {
-    const ro = new ResizeObserver(() => {
-      const stageEl = document.getElementById("bwjm-embed-stage");
-      if (!stageEl) return;
-      const height = Math.max(240, Math.ceil(stageEl.getBoundingClientRect().height));
-      if (Math.abs(height - lastRoHeight) >= 2) {
-        lastRoHeight = height;
-        window.parent?.postMessage({ type: "bwjm:resize", height }, "*");
-      }
-    });
+    const ro = new ResizeObserver(sendCoalescedHeight);
     const rootEl = document.getElementById("mathmd-root");
     if (rootEl) ro.observe(rootEl);
   }

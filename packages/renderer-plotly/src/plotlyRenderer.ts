@@ -181,6 +181,9 @@ type PlotlyRenderNode = (Exclude<MathMDNode, { type: "frame" }> | PlotlyFrameNod
   magnitude?: number;
 };
 
+let cachedPlotly: PlotlyApi | null = null;
+let cachedPlotlyPromise: Promise<PlotlyApi> | null = null;
+
 /**
  * Plotly Renderer for MathMD 3D visualizations
  * Handles surface3d blocks
@@ -196,7 +199,7 @@ export class PlotlyRenderer {
   private destroyed = false;
 
   constructor(container: HTMLElement, plotly: PlotlyApi | null = null) {
-    this.plotly = plotly;
+    this.plotly = plotly ?? cachedPlotly;
     this.plotlyDiv = document.createElement("div");
     this.plotlyDiv.style.width = "100%";
     this.plotlyDiv.style.height = "100%";
@@ -4647,8 +4650,17 @@ export class PlotlyRenderer {
    * Update the Plotly plot
    */
   private loadPlotly(): Promise<PlotlyApi> {
+    if (cachedPlotly) {
+      return Promise.resolve(cachedPlotly);
+    }
+    if (!cachedPlotlyPromise) {
+      cachedPlotlyPromise = import("plotly.js-dist-min").then((module) => {
+        cachedPlotly = module.default;
+        return cachedPlotly;
+      });
+    }
     if (!this.plotlyPromise) {
-      this.plotlyPromise = import("plotly.js-dist-min").then((module) => module.default);
+      this.plotlyPromise = cachedPlotlyPromise;
     }
     return this.plotlyPromise;
   }

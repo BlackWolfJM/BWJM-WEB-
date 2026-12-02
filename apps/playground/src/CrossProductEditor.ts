@@ -806,7 +806,7 @@ export function createCrossProductEditor(
     });
     components.appendChild(fields);
   }
-  if (node.showDistributive || node.w) {
+  if (node.showDistributive || node.showVolume || node.showCollapse || node.w) {
     const vecW: Vector3 = [...(node.w ?? [0, 1, 1])];
     const fieldsW = document.createElement("fieldset");
     const legendW = document.createElement("legend");

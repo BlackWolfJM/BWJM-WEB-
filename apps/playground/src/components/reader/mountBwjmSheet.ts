@@ -95,6 +95,98 @@ export interface BwjmSheetRenderOptions {
   onVariablesChange?: (variables: Record<string, number>) => void;
 }
 
+const IN_PLACE_PATCHABLE_TYPES = new Set<string>([
+  "crossproduct",
+  "surface3d",
+  "curve3d",
+  "vector2d",
+  "vector3d",
+  "plot2d",
+  "contour",
+  "parametric2d",
+  "polar2d",
+  "flow2d",
+  "vectorfield2d",
+  "point2d",
+  "datachart",
+  ...PLOTLY_EXTRA_NODE_TYPES,
+]);
+
+interface RenderedNodeEntry {
+  node: MathMDNode;
+  sourceSlice: string;
+  card: HTMLElement;
+  header: HTMLElement;
+  body: HTMLElement;
+  settingsEl?: HTMLDetailsElement;
+  crossReport?: ReturnType<typeof createCrossProductReport>;
+  determinant?: ReturnType<typeof createCrossProductDeterminant>;
+}
+
+function buildMarkdownSkeleton(markdown: string, doc: MathMDDocument): string {
+  const ordered = [...doc.children].sort(
+    (a, b) => a.range.start.offset - b.range.start.offset,
+  );
+  let cursor = 0;
+  let out = "";
+  for (const node of ordered) {
+    const start = node.range.start.offset;
+    const end = node.range.end.offset;
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < cursor ||
+      end < start ||
+      end > markdown.length
+    ) {
+      return "";
+    }
+    out += markdown.slice(cursor, start) + `<<BWJM:${node.id}:${node.type}>>`;
+    cursor = end;
+  }
+  const errorCount = doc.diagnostics.filter((d) => d.severity === "error").length;
+  return out + markdown.slice(cursor) + `|diag:${errorCount}`;
+}
+
+function canPatchNodeInPlace(prev: MathMDNode, next: MathMDNode): boolean {
+  if (prev.id !== next.id || prev.type !== next.type) return false;
+  if (!IN_PLACE_PATCHABLE_TYPES.has(next.type)) return false;
+  const prevAnim = (prev as { animated?: boolean }).animated;
+  const nextAnim = (next as { animated?: boolean }).animated;
+  if (prevAnim !== nextAnim) return false;
+  const prevParticles = (prev as { showParticles?: boolean }).showParticles;
+  const nextParticles = (next as { showParticles?: boolean }).showParticles;
+  if (prevParticles !== nextParticles) return false;
+  if (
+    next.type === "curve3d" &&
+    ((prev as { showInfo?: boolean }).showInfo !== false) !==
+      ((next as { showInfo?: boolean }).showInfo !== false)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function renderCardHeaderContents(
+  cardHeader: HTMLElement,
+  node: MathMDNode,
+): void {
+  const headerInfo = describeMathMDNodeHeader(node);
+  cardHeader.innerHTML = `
+    <span class="bwjm-node-tag">
+      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      ${escapeHtml(headerInfo.tagLabel)}
+    </span>
+  `;
+  if (headerInfo.latex) {
+    const formula = document.createElement("div");
+    formula.className = "bwjm-node-equation";
+    formula.innerHTML = renderMathToString(headerInfo.latex, false);
+    if (headerInfo.rawTitle) formula.title = headerInfo.rawTitle;
+    cardHeader.appendChild(formula);
+  }
+}
+
 /**
  * Motor DOM compartido del documento científico interactivo (.bwjm / .jm / .md).
  * Renderiza exactamente la misma hoja interactiva en BWJM Studio (Web),
@@ -105,6 +197,7 @@ export class BwjmSheetController {
   private readonly activeTimers = new Map<string, number>();
   private readonly plotlyRenderers = new Map<string, PlotlyRenderer>();
   private readonly svgRenderers = new Map<string, SVGRenderer>();
+  private readonly renderedNodes = new Map<string, RenderedNodeEntry>();
   private readonly openGraphSettings = new Set<string>();
   private readonly openCrossProductSteps = new Set<string>();
   private playback: InlinePlaybackController | null = null;
@@ -113,6 +206,9 @@ export class BwjmSheetController {
   private svgResizeObserver?: ResizeObserver;
   private svgResizeFrame?: number;
   private currentMarkdown = "";
+  private currentDoc: MathMDDocument | null = null;
+  private renderedActiveId = "";
+  private renderedSkeleton = "";
 
   constructor(private readonly container: HTMLElement) {}
 
@@ -133,6 +229,9 @@ export class BwjmSheetController {
     this.plotlyRenderers.forEach((renderer) => renderer.destroy());
     this.plotlyRenderers.clear();
     this.svgRenderers.clear();
+    this.renderedNodes.clear();
+    this.renderedSkeleton = "";
+    this.renderedActiveId = "";
   }
 
   public destroy(): void {
@@ -140,19 +239,272 @@ export class BwjmSheetController {
     this.clearRenderers();
   }
 
-  public render(options: BwjmSheetRenderOptions): void {
-    this.clearTimers();
-    this.clearRenderers();
-    this.riemannUpdate = null;
+  private tryPatchInPlace(
+    doc: MathMDDocument,
+    activeId: string,
+    markdown: string,
+    skeleton: string,
+    options: BwjmSheetRenderOptions,
+    setMarkdown: (updater: (previous: string) => string) => void,
+  ): boolean {
+    if (
+      !skeleton ||
+      this.renderedActiveId !== activeId ||
+      this.renderedSkeleton !== skeleton ||
+      this.renderedNodes.size !== doc.children.length ||
+      !this.container.querySelector(".bwjm-sheet")
+    ) {
+      return false;
+    }
 
-    this.currentMarkdown = options.markdown;
+    const changedNodeIds = new Set<string>();
+    const rangeShiftedIds = new Set<string>();
+    for (const node of doc.children) {
+      const entry = this.renderedNodes.get(node.id);
+      if (!entry || !entry.card.isConnected) return false;
+      const nextSlice = markdown.slice(node.range.start.offset, node.range.end.offset);
+      if (nextSlice !== entry.sourceSlice) {
+        if (!canPatchNodeInPlace(entry.node, node)) return false;
+        changedNodeIds.add(node.id);
+      } else if (
+        node.range.start.offset !== entry.node.range.start.offset ||
+        node.range.end.offset !== entry.node.range.end.offset
+      ) {
+        rangeShiftedIds.add(node.id);
+      }
+    }
+
+    if (changedNodeIds.size === 0 && rangeShiftedIds.size === 0) {
+      this.currentMarkdown = markdown;
+      return true;
+    }
+
+    const focusedId =
+      document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
+
+    this.currentMarkdown = markdown;
+    this.currentDoc = doc;
+    const previousVariables = this.core?.getVariables() ?? {};
+    const previousCore = this.core;
+    this.core = new MathMDCore(doc);
+
+    doc.children.forEach((node) => {
+      if (!supportsAdaptiveParameters(node) || !node.paramControls?.enabled) return;
+      const previous = previousCore?.getGraphParameters(node.id) ?? {};
+      node.paramControls.parameters.forEach((parameter) => {
+        const value = previous[parameter.name];
+        if (
+          value !== undefined &&
+          value >= parameter.min &&
+          value <= parameter.max
+        ) {
+          this.core?.setGraphParameter(node.id, parameter.name, value);
+        }
+      });
+    });
+
+    Object.entries(previousVariables).forEach(([name, value]) => {
+      if (this.core?.getVariable(name) !== undefined && Number.isFinite(value)) {
+        this.core.setVariable(name, value);
+      }
+    });
+
+    options.onVariablesChange?.(this.core.getVariables());
+    const currentVars = this.core.getVariables();
+
+    for (const node of doc.children) {
+      const entry = this.renderedNodes.get(node.id);
+      if (!entry) continue;
+      entry.node = node;
+      entry.sourceSlice = markdown.slice(node.range.start.offset, node.range.end.offset);
+
+      const contentChanged = changedNodeIds.has(node.id);
+      const rangeChanged = rangeShiftedIds.has(node.id);
+      if (!contentChanged && !rangeChanged) continue;
+
+      if (contentChanged) {
+        renderCardHeaderContents(entry.header, node);
+        const nodeData = this.core.getNodeData(node.id) ?? node;
+
+        const plotlyRenderer = this.plotlyRenderers.get(node.id);
+        if (plotlyRenderer) {
+          if (node.type === "crossproduct") {
+            plotlyRenderer.render({ ...nodeData, hidePlotTitle: true } as never);
+          } else if (node.type === "vector3d") {
+            plotlyRenderer.render({ ...nodeData, hidePlotTitle: true } as never);
+          } else if (node.type === "surface3d" || node.type === "datachart") {
+            plotlyRenderer.render(nodeData as never);
+          } else if (node.type === "curve3d") {
+            const scope = this.core.getGraphScope(node.id);
+            const currentT = scope["t"] ?? node.tDomain[1];
+            plotlyRenderer.render({
+              ...nodeData,
+              scope,
+              currentT,
+              particle: node.animated === true,
+              showTNB: node.animated === true && node.showTNB === true,
+              showVectors: node.animated === true && node.showVectors === true,
+              showLegend: node.showLegend === true,
+            } as never);
+          } else if (PLOTLY_EXTRA_NODE_TYPES.has(node.type)) {
+            const currentT =
+              currentVars["t"] ?? (node as { tDomain?: number[] }).tDomain?.[0] ?? 0;
+            plotlyRenderer.render({
+              ...nodeData,
+              scope: currentVars,
+              currentT,
+              hidePlotTitle: true,
+            } as never);
+          }
+        }
+
+        const svgRenderer = this.svgRenderers.get(node.id);
+        if (svgRenderer) {
+          svgRenderer.render({ ...nodeData });
+        }
+
+        // Actualizar reportes y paneles dependientes de showInfo / showSteps / showDeterminant
+        if (node.type === "crossproduct") {
+          const crossStepsKey = activeId + ":" + node.id;
+          if (!entry.crossReport) {
+            entry.crossReport = createCrossProductReport(
+              node.showSteps !== false,
+              this.openCrossProductSteps.has(crossStepsKey),
+              (open) => {
+                if (open) this.openCrossProductSteps.add(crossStepsKey);
+                else this.openCrossProductSteps.delete(crossStepsKey);
+              },
+              () => {
+                const latest = this.renderedNodes.get(node.id)?.node ?? node;
+                if (latest.type !== "crossproduct") return;
+                setMarkdown((previous) =>
+                  updateGraphOption(
+                    previous,
+                    latest.range,
+                    latest.type,
+                    "reverseOrder",
+                    !latest.reverseOrder,
+                  ),
+                );
+              },
+            );
+          }
+          const stepsEl = entry.crossReport.element.querySelector("details.bwjm-cross-steps");
+          if (stepsEl instanceof HTMLDetailsElement) {
+            stepsEl.hidden = node.showSteps === false;
+          }
+          if (node.showInfo !== false) {
+            if (nodeData.crossStudy) {
+              entry.crossReport.update(nodeData.crossStudy);
+              if (!entry.crossReport.element.isConnected) {
+                entry.body.appendChild(entry.crossReport.element);
+              }
+            }
+            if (node.showDeterminant && nodeData.crossDeterminant) {
+              if (!entry.determinant) {
+                entry.determinant = createCrossProductDeterminant();
+              }
+              entry.determinant.update(nodeData.crossDeterminant);
+              if (!entry.determinant.element.isConnected) {
+                entry.body.appendChild(entry.determinant.element);
+              }
+            } else if (entry.determinant) {
+              entry.determinant.element.remove();
+              entry.determinant = undefined;
+            }
+          } else {
+            entry.crossReport.element.remove();
+            if (entry.determinant) {
+              entry.determinant.element.remove();
+              entry.determinant = undefined;
+            }
+          }
+        } else {
+          const reportSelectorMap: Record<string, string> = {
+            surface3d: "bwjm-surface3d-report",
+            plot2d: "bwjm-plot2d-report",
+            contour: "bwjm-contour-report",
+            parametric2d: "bwjm-parametric2d-report",
+            polar2d: "bwjm-polar2d-report",
+            vectorfield2d: "bwjm-vectorfield-report",
+            flow2d: "bwjm-vectorfield-report",
+            point2d: "bwjm-point2d-report",
+            vector2d: "bwjm-vector-report",
+            vector3d: "bwjm-vector-report",
+          };
+          const reportClass = PLOTLY_EXTRA_NODE_TYPES.has(node.type)
+            ? `bwjm-${node.type}-report`
+            : reportSelectorMap[node.type];
+          if (reportClass) {
+            const existingReport = entry.body.querySelector<HTMLElement>(`.${reportClass}`);
+            if ((node as { showInfo?: boolean }).showInfo === false) {
+              existingReport?.remove();
+            } else {
+              const structured =
+                node.type === "surface3d"
+                  ? buildSurface3DNodeReport(nodeData)
+                  : node.type === "plot2d"
+                    ? buildPlot2DNodeReport(nodeData)
+                    : node.type === "contour"
+                      ? buildContourNodeReport(nodeData)
+                      : node.type === "parametric2d"
+                        ? buildParametric2DNodeReport(nodeData)
+                        : node.type === "polar2d"
+                          ? buildPolar2DNodeReport(nodeData)
+                          : node.type === "vectorfield2d" || node.type === "flow2d"
+                            ? buildVectorField2DNodeReport(nodeData)
+                            : node.type === "vector2d" || node.type === "vector3d"
+                              ? buildVectorNodeReport(nodeData)
+                              : buildStructuredNodeReport(node, {
+                                  ...nodeData,
+                                  scope: currentVars,
+                                });
+              if (structured) {
+                const target = existingReport ?? document.createElement("section");
+                renderStructuredReportToDom(target, structured, reportClass);
+                if (!target.isConnected) {
+                  const exportBtn = entry.body.querySelector(".bwjm-export-svg");
+                  if (exportBtn) entry.body.insertBefore(target, exportBtn);
+                  else entry.body.appendChild(target);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (entry.settingsEl && supportsGraphSettingsPanel(node)) {
+        const nextSettings = createGraphSettingsPanel({
+          node,
+          doc,
+          openGraphSettings: this.openGraphSettings,
+          setMarkdown,
+          plotlyRenderers: this.plotlyRenderers,
+          crossReport: entry.crossReport,
+          determinant: entry.determinant,
+        });
+        entry.settingsEl.replaceWith(nextSettings);
+        entry.settingsEl = nextSettings;
+      }
+    }
+
+    if (focusedId) {
+      const nextFocused = document.getElementById(focusedId);
+      if (nextFocused instanceof HTMLElement) {
+        nextFocused.focus({ preventScroll: true });
+      }
+    }
+
+    this.liveAnalysis?.();
+    return true;
+  }
+
+  public render(options: BwjmSheetRenderOptions): void {
     const parsedBoth =
       !options.doc && !options.markdownRoot
         ? parseMathMDWithMarkdown(options.markdown)
         : undefined;
     const doc = options.doc ?? parsedBoth?.document ?? parseMathMD(options.markdown);
-    const markdownRoot =
-      options.markdownRoot ?? parsedBoth?.root ?? parseMarkdown(options.markdown);
     const activeId = options.activeId ?? "bwjm-doc";
 
     const setMarkdown =
@@ -168,6 +520,28 @@ export class BwjmSheetController {
           });
         }
       });
+
+    const skeleton = buildMarkdownSkeleton(options.markdown, doc);
+    if (
+      this.tryPatchInPlace(
+        doc,
+        activeId,
+        options.markdown,
+        skeleton,
+        options,
+        setMarkdown,
+      )
+    ) {
+      return;
+    }
+
+    this.clearTimers();
+    this.clearRenderers();
+    this.riemannUpdate = null;
+
+    this.currentMarkdown = options.markdown;
+    const markdownRoot =
+      options.markdownRoot ?? parsedBoth?.root ?? parseMarkdown(options.markdown);
 
     const previousVariables = this.core?.getVariables() ?? {};
     const previousCore = this.core;
@@ -490,7 +864,15 @@ export class BwjmSheetController {
 
     for (const node of doc.children) {
       if (node.type === "timeline") {
-        mounts.set(rangeKey(node.range), document.createElement("span"));
+        const placeholder = document.createElement("span");
+        mounts.set(rangeKey(node.range), placeholder);
+        this.renderedNodes.set(node.id, {
+          node,
+          sourceSlice: options.markdown.slice(node.range.start.offset, node.range.end.offset),
+          card: placeholder,
+          header: placeholder,
+          body: placeholder,
+        });
         continue;
       }
       const card = document.createElement("div");
@@ -499,27 +881,12 @@ export class BwjmSheetController {
 
       const cardHeader = document.createElement("div");
       cardHeader.className = "bwjm-node-header";
-      const headerInfo = describeMathMDNodeHeader(node);
-
-      cardHeader.innerHTML = `
-        <span class="bwjm-node-tag">
-          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-          ${escapeHtml(headerInfo.tagLabel)}
-        </span>
-      `;
-
-      if (headerInfo.latex) {
-        const formula = document.createElement("div");
-        formula.className = "bwjm-node-equation";
-        formula.innerHTML = renderMathToString(headerInfo.latex, false);
-        if (headerInfo.rawTitle) formula.title = headerInfo.rawTitle;
-        cardHeader.appendChild(formula);
-      }
+      renderCardHeaderContents(cardHeader, node);
       card.appendChild(cardHeader);
 
       const cardBody = document.createElement("div");
       cardBody.className = "bwjm-node-body";
-      const crossStepsKey = activeId + ":" + node.range.start.offset;
+      const crossStepsKey = activeId + ":" + node.id;
       const crossReport =
         node.type === "crossproduct"
           ? createCrossProductReport(
@@ -530,13 +897,15 @@ export class BwjmSheetController {
                 else this.openCrossProductSteps.delete(crossStepsKey);
               },
               () => {
+                const latest = this.renderedNodes.get(node.id)?.node ?? node;
+                if (latest.type !== "crossproduct") return;
                 setMarkdown((previous) =>
                   updateGraphOption(
                     previous,
-                    node.range,
-                    node.type,
+                    latest.range,
+                    latest.type,
                     "reverseOrder",
-                    !node.reverseOrder,
+                    !latest.reverseOrder,
                   ),
                 );
               },
@@ -547,8 +916,9 @@ export class BwjmSheetController {
           ? createCrossProductDeterminant()
           : undefined;
 
+      let settingsDetails: HTMLDetailsElement | undefined;
       if (supportsGraphSettingsPanel(node)) {
-        const settingsDetails = createGraphSettingsPanel({
+        settingsDetails = createGraphSettingsPanel({
           node,
           doc,
           openGraphSettings: this.openGraphSettings,
@@ -911,6 +1281,16 @@ export class BwjmSheetController {
       }
 
       card.appendChild(cardBody);
+      this.renderedNodes.set(node.id, {
+        node,
+        sourceSlice: options.markdown.slice(node.range.start.offset, node.range.end.offset),
+        card,
+        header: cardHeader,
+        body: cardBody,
+        settingsEl: settingsDetails,
+        crossReport,
+        determinant,
+      });
       const key = rangeKey(node.range);
       const diagnostic = mounts.get(key);
       if (diagnostic) diagnostic.append(card);
@@ -942,16 +1322,19 @@ export class BwjmSheetController {
 
     const runLiveAnalysis = () => {
       updateLiveScientificAnalysis({
-        doc,
+        doc: this.currentDoc ?? doc,
         getCore: () => this.core,
         curveReadouts,
         livePanel,
       });
     };
 
+    this.currentDoc = doc;
     this.liveAnalysis = runLiveAnalysis;
     runLiveAnalysis();
 
     this.container.appendChild(sheet);
+    this.renderedActiveId = activeId;
+    this.renderedSkeleton = skeleton;
   }
 }

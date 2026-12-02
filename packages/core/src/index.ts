@@ -611,8 +611,8 @@ export class MathMDCore {
         // Manejo de animación de colapso
         let effectiveW = crossNode.w;
         let collapseInfo: CollapseStudy | undefined;
-        if (crossNode.w && crossNode.showCollapse && crossNode.collapseFactor !== undefined) {
-          const factor = Math.max(0, Math.min(1, crossNode.collapseFactor));
+        if (crossNode.w && crossNode.showCollapse) {
+          const factor = Math.max(0, Math.min(1, crossNode.collapseFactor ?? 0));
           const target = crossNode.collapseTarget ?? "coplanar";
           collapseInfo = computeCollapseStudy(crossNode.u, crossNode.v, crossNode.w, factor, target);
           effectiveW = collapseInfo.currentW;

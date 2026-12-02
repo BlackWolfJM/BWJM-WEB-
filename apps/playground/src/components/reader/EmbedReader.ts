@@ -63,9 +63,10 @@ export function mountEmbedReader(rootEl: HTMLElement): void {
   const controller = new BwjmSheetController(sheetHost);
 
   let rafId = 0;
+  let debounceTimer = 0;
   let lastReportedHeight = 0;
 
-  const notifyHeight = () => {
+  const measureAndNotify = () => {
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(() => {
       rafId = 0;
@@ -79,13 +80,18 @@ export function mountEmbedReader(rootEl: HTMLElement): void {
     });
   };
 
+  const notifyHeight = () => {
+    if (debounceTimer) window.clearTimeout(debounceTimer);
+    debounceTimer = window.setTimeout(() => {
+      debounceTimer = 0;
+      measureAndNotify();
+    }, 50);
+  };
+
   if (typeof ResizeObserver === "function") {
     const ro = new ResizeObserver(notifyHeight);
     ro.observe(wrapper);
   }
-  const mo = new MutationObserver(notifyHeight);
-  mo.observe(sheetHost, { childList: true, subtree: true, attributes: true });
-  window.addEventListener("resize", notifyHeight);
 
   const applyInteractiveUpdate = (updater: (previous: string) => string) => {
     const next = updater(currentSource);

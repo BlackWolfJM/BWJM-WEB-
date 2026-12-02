@@ -480,4 +480,47 @@ describe("vector study personalized graph menu",()=>{
     expect(vtDoc2.diagnostics).toEqual([]);
     expect(vtDoc2.children[0]).toMatchObject({ type: "vectortheorem3d", shape: "cylinder" });
   });
+
+  it("toggles all crossproduct Personalizar gráfica options sequentially without stale ranges or collapse failure", () => {
+    let source = block("crossproduct", [
+      "id: cross1",
+      "u: [1, 0, 0]",
+      "v: [0, 1, 0]",
+      "w: [0, 0, 2]",
+      "showPlane: true",
+      "showNormal: true",
+      "showArea: true",
+    ]);
+
+    const toggles: Array<[string, boolean]> = [
+      ["showTriangle", true],
+      ["showVolume", true],
+      ["showCollapse", true],
+      ["showSignChallenge", true],
+      ["reverseOrder", true],
+      ["showSteps", false],
+      ["showDeterminant", true],
+      ["showRightHand", true],
+      ["showInfo", false],
+      ["showInfo", true],
+      ["showCollapse", false],
+    ];
+
+    for (const [key, value] of toggles) {
+      const parsed = parseMathMD(source);
+      expect(parsed.diagnostics).toEqual([]);
+      const node = parsed.children[0] as CrossProductNode;
+      const next = updateGraphOption(source, node.range, "crossproduct", key, value);
+      expect(next).not.toBe(source);
+      source = next;
+      const after = parseMathMD(source);
+      expect(after.diagnostics).toEqual([]);
+      expect((after.children[0] as unknown as Record<string, unknown>)[key]).toBe(value);
+      if (key === "showCollapse" && value === true) {
+        const data = new MathMDCore(after).getNodeData("cross1");
+        expect(data.collapseInfo).toBeDefined();
+        expect(data.collapseInfo.factor).toBe(0);
+      }
+    }
+  });
 });
